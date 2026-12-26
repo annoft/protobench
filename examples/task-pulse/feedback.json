@@ -1,0 +1,375 @@
+{
+  "schemaVersion": 2,
+  "projectId": "task-pulse",
+  "updatedAt": "2026-12-25T23:51:33.329Z",
+  "notes": [
+    {
+      "id": "note-demo-001",
+      "status": "resolved",
+      "createdAt": "2026-12-25T09:12:00.000Z",
+      "updatedAt": "2026-12-25T10:30:00.000Z",
+      "version": "v1",
+      "scenario": "normal",
+      "viewport": {
+        "preset": "1440x900",
+        "width": 1440,
+        "height": 900
+      },
+      "scene": "日常工作流 · 收件箱 · 全部任务",
+      "state": {
+        "page": "inbox",
+        "section": "all",
+        "selectedId": null,
+        "drawerOpen": false,
+        "filter": "all",
+        "searchQuery": ""
+      },
+      "anchor": {
+        "noteId": "btn-new-task",
+        "noteLabel": "新建任务",
+        "tag": "button",
+        "textSnippet": "新建任务",
+        "path": [
+          1,
+          0,
+          1,
+          0,
+          1
+        ],
+        "x": 0.62,
+        "y": 0.5,
+        "scroll": [],
+        "rect": {
+          "x": 1168,
+          "y": 73,
+          "width": 135,
+          "height": 50
+        },
+        "styles": {
+          "display": "block",
+          "position": "static",
+          "width": "135.141px",
+          "height": "49.75px",
+          "padding": "14px 28px",
+          "margin": "0px",
+          "gap": "normal",
+          "fontFamily": "Segoe UI Variable Text",
+          "fontSize": "15px",
+          "fontWeight": "700",
+          "lineHeight": "21.75px",
+          "color": "rgb(255, 255, 255)",
+          "backgroundColor": "rgb(79, 140, 255)",
+          "borderColor": "rgb(255, 255, 255)",
+          "borderWidth": "0px",
+          "borderRadius": "10px",
+          "opacity": "1",
+          "zIndex": "auto",
+          "overflow": "visible"
+        },
+        "stateAnchors": {
+          "ariaExpanded": null,
+          "ariaSelected": null,
+          "ariaPressed": null,
+          "ariaCurrent": null,
+          "ariaChecked": null,
+          "disabled": false,
+          "dataState": null,
+          "openOverlays": [],
+          "activeTabs": [],
+          "custom": {
+            "activeFilter": "all",
+            "drawerOpen": false,
+            "selectedTaskId": null
+          }
+        },
+        "viewport": {
+          "width": 1440,
+          "height": 900,
+          "dpr": 1
+        }
+      },
+      "text": "顶部工具栏太挤：搜索框、筛选和主按钮互相挤压，「新建任务」按钮大得突兀，表格密度也偏高。建议改成左右分栏并把主按钮收敛到同一行。",
+      "resolution": {
+        "summary": "已在 v2 拆分为分栏卡片视图并收紧工具栏间距，高优任务支持右侧抽屉直览。",
+        "resolvedInVersion": "v2",
+        "resolvedAt": "2026-12-25T10:30:00.000Z",
+        "by": "agent"
+      }
+    },
+    {
+      "id": "note-demo-002",
+      "status": "open",
+      "createdAt": "2026-12-25T10:42:00.000Z",
+      "updatedAt": "2026-12-25T10:42:00.000Z",
+      "version": "v2",
+      "scenario": "crowded",
+      "viewport": {
+        "preset": "1440x900",
+        "width": 1440,
+        "height": 900
+      },
+      "scene": "高密度压力态 · 收件箱 · 全部任务",
+      "state": {
+        "page": "inbox",
+        "section": "all",
+        "selectedId": "task-201",
+        "drawerOpen": true,
+        "filter": "all",
+        "searchQuery": ""
+      },
+      "anchor": {
+        "noteId": "btn-new-task",
+        "noteLabel": "新建任务",
+        "tag": "button",
+        "textSnippet": "新建任务",
+        "path": [
+          1,
+          0,
+          1,
+          0,
+          1
+        ],
+        "x": 0.6,
+        "y": 0.5,
+        "scroll": [],
+        "rect": {
+          "x": 1185,
+          "y": 88,
+          "width": 134,
+          "height": 45
+        },
+        "styles": {
+          "display": "block",
+          "position": "static",
+          "width": "133.875px",
+          "height": "45px",
+          "padding": "12px 30px",
+          "margin": "0px",
+          "gap": "normal",
+          "fontFamily": "Segoe UI Variable Text",
+          "fontSize": "14px",
+          "fontWeight": "650",
+          "lineHeight": "21px",
+          "color": "rgb(255, 255, 255)",
+          "backgroundColor": "rgb(79, 140, 255)",
+          "borderColor": "rgb(255, 255, 255)",
+          "borderWidth": "0px",
+          "borderRadius": "10px",
+          "opacity": "1",
+          "zIndex": "auto",
+          "overflow": "visible"
+        },
+        "stateAnchors": {
+          "ariaExpanded": null,
+          "ariaSelected": null,
+          "ariaPressed": null,
+          "ariaCurrent": null,
+          "ariaChecked": null,
+          "disabled": false,
+          "dataState": null,
+          "openOverlays": [],
+          "activeTabs": [],
+          "custom": {
+            "activeFilter": "all",
+            "drawerOpen": true,
+            "selectedTaskId": "task-201"
+          }
+        },
+        "viewport": {
+          "width": 1440,
+          "height": 900,
+          "dpr": 1
+        }
+      },
+      "text": "高密度压力态下，主操作按钮「新建任务」在抽屉打开时仍占据右侧一整块宽度，挤压了工具栏里的筛选与快速添加；宽按钮在 1280 宽度下显得过宽、和右侧抽屉抢占注意力。",
+      "resolution": null
+    },
+    {
+      "id": "note-demo-003",
+      "status": "open",
+      "createdAt": "2026-12-25T11:02:00.000Z",
+      "updatedAt": "2026-12-25T11:02:00.000Z",
+      "version": "v2",
+      "scenario": "normal",
+      "viewport": {
+        "preset": "1440x900",
+        "width": 1440,
+        "height": 900
+      },
+      "scene": "日常工作流 · 发布看板 · 里程碑",
+      "state": {
+        "page": "board",
+        "section": "release",
+        "selectedId": null,
+        "drawerOpen": false,
+        "filter": "all",
+        "searchQuery": ""
+      },
+      "anchor": {
+        "noteId": "card-rel-2",
+        "noteLabel": "发布卡片：退款回调幂等补丁",
+        "tag": "article",
+        "textSnippet": "发布卡片：退款回调幂等补丁",
+        "path": [
+          1,
+          0,
+          2,
+          1,
+          0,
+          1,
+          0
+        ],
+        "x": 0.5,
+        "y": 0.45,
+        "scroll": [],
+        "rect": {
+          "x": 132,
+          "y": 201,
+          "width": 365,
+          "height": 90
+        },
+        "styles": {
+          "display": "block",
+          "position": "static",
+          "width": "364.656px",
+          "height": "90.0156px",
+          "padding": "10px 12px",
+          "margin": "0px",
+          "gap": "normal",
+          "fontFamily": "Segoe UI Variable Text",
+          "fontSize": "14px",
+          "fontWeight": "400",
+          "lineHeight": "21px",
+          "color": "rgb(230, 233, 239)",
+          "backgroundColor": "rgb(27, 32, 41)",
+          "borderColor": "rgb(38, 44, 55)",
+          "borderWidth": "1px",
+          "borderRadius": "9px",
+          "opacity": "1",
+          "zIndex": "auto",
+          "overflow": "visible"
+        },
+        "stateAnchors": {
+          "ariaExpanded": null,
+          "ariaSelected": null,
+          "ariaPressed": null,
+          "ariaCurrent": null,
+          "ariaChecked": null,
+          "disabled": false,
+          "dataState": null,
+          "openOverlays": [],
+          "activeTabs": [],
+          "custom": {
+            "activeFilter": "all",
+            "drawerOpen": false,
+            "selectedTaskId": null
+          }
+        },
+        "viewport": {
+          "width": 1440,
+          "height": 900,
+          "dpr": 1
+        }
+      },
+      "text": "发布看板卡片信息层级还可以再精简：每张卡片同时显示标签、标题与两行说明，三列在 1280 下已经需要滚动才能看到全部里程碑；希望收敛为一到两行摘要并提供「展开更多」。",
+      "resolution": null
+    },
+    {
+      "id": "note-demo-004",
+      "status": "deferred",
+      "createdAt": "2026-12-25T11:08:00.000Z",
+      "updatedAt": "2026-12-25T11:15:00.000Z",
+      "version": "v2",
+      "scenario": "normal",
+      "viewport": {
+        "preset": "1440x900",
+        "width": 1440,
+        "height": 900
+      },
+      "scene": "日常工作流 · 工作区设置 · 快捷键",
+      "state": {
+        "page": "settings",
+        "section": "shortcuts",
+        "selectedId": null,
+        "drawerOpen": false,
+        "filter": "all",
+        "searchQuery": ""
+      },
+      "anchor": {
+        "noteId": "setting-shortcut-nav",
+        "noteLabel": "快捷键：上下移动",
+        "tag": "div",
+        "textSnippet": "快捷键：上下移动",
+        "path": [
+          1,
+          0,
+          3,
+          1,
+          2,
+          1,
+          0
+        ],
+        "x": 0.55,
+        "y": 0.5,
+        "scroll": [],
+        "rect": {
+          "x": 136,
+          "y": 266,
+          "width": 1166,
+          "height": 65
+        },
+        "styles": {
+          "display": "flex",
+          "position": "static",
+          "width": "1166px",
+          "height": "65.25px",
+          "padding": "12px 4px",
+          "margin": "0px",
+          "gap": "14px",
+          "fontFamily": "Segoe UI Variable Text",
+          "fontSize": "14px",
+          "fontWeight": "400",
+          "lineHeight": "21px",
+          "color": "rgb(230, 233, 239)",
+          "backgroundColor": "rgba(0, 0, 0, 0)",
+          "borderColor": "rgb(230, 233, 239) rgb(230, 233, 239) rgb(38, 44, 55)",
+          "borderWidth": "0px 0px 1px",
+          "borderRadius": "0px",
+          "opacity": "1",
+          "zIndex": "auto",
+          "overflow": "visible"
+        },
+        "stateAnchors": {
+          "ariaExpanded": null,
+          "ariaSelected": null,
+          "ariaPressed": null,
+          "ariaCurrent": null,
+          "ariaChecked": null,
+          "disabled": false,
+          "dataState": null,
+          "openOverlays": [],
+          "activeTabs": [
+            "settings-tab-shortcuts"
+          ],
+          "custom": {
+            "activeFilter": "all",
+            "drawerOpen": false,
+            "selectedTaskId": null
+          }
+        },
+        "viewport": {
+          "width": 1440,
+          "height": 900,
+          "dpr": 1
+        }
+      },
+      "text": "快捷键设置页目前只能展示内置默认键位，无法让用户逐项改写；希望支持工作区级快捷键自定义（与 Protobench 外壳命令面板快捷键分开管理）。",
+      "resolution": {
+        "summary": "暂缓至下阶段统一接入工作区级快捷键自定义方案，当前先保持内置默认键位。",
+        "resolvedInVersion": null,
+        "resolvedAt": "2026-12-25T11:15:00.000Z",
+        "by": "agent"
+      }
+    }
+  ]
+}

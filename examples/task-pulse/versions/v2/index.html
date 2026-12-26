@@ -1,0 +1,159 @@
+<!doctype html>
+<html lang="zh-CN">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <meta name="protobench-version" content="v2">
+  <title>TaskPulse · v2 分栏卡片 + 详情抽屉</title>
+  <link rel="stylesheet" href="styles.css">
+</head>
+<body data-pb-page="inbox" data-pb-section="all" data-scenario="normal">
+  <div class="tp-app">
+    <header class="tp-top" data-pb-id="topbar" data-pb-label="顶部栏">
+      <div class="tp-brand">
+        <span class="tp-logo" aria-hidden="true">TP</span>
+        <div class="tp-brand-text">
+          <h1>TaskPulse</h1>
+          <p>发布与待办工作台</p>
+        </div>
+      </div>
+      <nav class="tp-nav" id="tpNav" aria-label="主导航">
+        <button type="button" class="tp-nav-btn" data-nav-page="inbox" data-pb-id="nav-inbox" data-pb-label="导航：收件箱" data-pb-state="active" aria-pressed="true">收件箱</button>
+        <button type="button" class="tp-nav-btn" data-nav-page="board" data-pb-id="nav-board" data-pb-label="导航：发布看板" data-pb-state="closed" aria-pressed="false">发布看板</button>
+        <button type="button" class="tp-nav-btn" data-nav-page="settings" data-pb-id="nav-settings" data-pb-label="导航：设置" data-pb-state="closed" aria-pressed="false">设置</button>
+      </nav>
+      <div class="tp-top-actions">
+        <input id="tpSearch" class="tp-search" type="search" placeholder="搜索任务… ( / )" aria-label="搜索任务" data-pb-id="search-input" data-pb-label="搜索框" autocomplete="off">
+        <button type="button" class="tp-ghost" id="tpThemeBtn" data-pb-id="theme-toggle" data-pb-label="切换主题">主题</button>
+      </div>
+    </header>
+
+    <!-- ================= INBOX ================= -->
+    <section id="tpInboxView" class="tp-view" aria-label="收件箱">
+      <div class="tp-headline">
+        <div>
+          <h2>收件箱</h2>
+          <p class="tp-sub">全部待办与发布分诊 · 分栏卡片视图</p>
+        </div>
+        <button type="button" class="tp-cta-wide" id="tpNewTask" data-pb-id="btn-new-task" data-pb-label="新建任务">＋ 新建任务</button>
+      </div>
+
+      <div class="tp-toolbar" data-pb-id="inbox-toolbar" data-pb-label="收件箱工具栏">
+        <div class="tp-filters" id="tpFilters" role="group" aria-label="任务筛选"></div>
+        <div class="tp-quickadd">
+          <input id="tpQuickAdd" type="text" placeholder="快速添加任务，回车确认…" aria-label="快速添加任务" data-pb-id="quick-add" data-pb-label="快速添加输入框" autocomplete="off">
+          <button type="button" class="tp-quickadd-btn" id="tpQuickAddBtn" data-pb-id="quick-add-submit" data-pb-label="快速添加提交">添加</button>
+        </div>
+      </div>
+
+      <div class="tp-split">
+        <div class="tp-listpane">
+          <ul class="tp-tasklist" id="tpTaskList" role="listbox" aria-label="任务列表"></ul>
+          <div class="tp-empty" id="tpEmptyState" hidden>
+            <div class="tp-empty-icon" aria-hidden="true">⌘</div>
+            <h3 id="tpEmptyTitle">还没有任务</h3>
+            <p id="tpEmptyDesc">新建第一条任务，或用快捷键 n 快速添加。</p>
+            <button type="button" class="tp-cta-wide" id="tpEmptyAction" data-pb-id="empty-new-task" data-pb-label="新建第一条任务">新建第一条任务</button>
+          </div>
+        </div>
+        <aside class="tp-drawer" id="tpDrawer" aria-label="任务详情抽屉" data-pb-id="task-drawer" data-pb-label="任务详情抽屉" hidden>
+          <header class="tp-drawer-head">
+            <h3 id="tpDrawerTitle">任务详情</h3>
+            <button type="button" class="tp-iconbtn" data-pb-id="drawer-x" data-pb-label="关闭抽屉" data-drawer-close="1" aria-label="关闭">×</button>
+          </header>
+          <div class="tp-drawer-body" id="tpDrawerBody"></div>
+        </aside>
+      </div>
+    </section>
+
+    <!-- ================= BOARD ================= -->
+    <section id="tpBoardView" class="tp-view" aria-label="发布看板" hidden>
+      <div class="tp-headline">
+        <div>
+          <h2>发布看板 · 里程碑</h2>
+          <p class="tp-sub">按发布状态分列（待排期 / 进行中 / 已发布）</p>
+        </div>
+        <button type="button" class="tp-ghost" data-nav-page="inbox" data-pb-id="board-back" data-pb-label="回到收件箱">返回收件箱</button>
+      </div>
+      <div class="tp-board" id="tpBoard"></div>
+      <div class="tp-empty" id="tpBoardEmpty" hidden>
+        <div class="tp-empty-icon" aria-hidden="true">◇</div>
+        <h3>还没有发布里程碑</h3>
+        <p>当前情景没有任何发布项，切换「日常工作流」查看。</p>
+      </div>
+    </section>
+
+    <!-- ================= SETTINGS ================= -->
+    <section id="tpSettingsView" class="tp-view" aria-label="工作区设置" hidden>
+      <div class="tp-headline">
+        <div>
+          <h2>工作区设置</h2>
+          <p class="tp-sub">通用偏好与快捷键</p>
+        </div>
+      </div>
+      <div class="tp-settings" data-pb-id="settings-card" data-pb-label="设置卡片">
+        <div class="tp-settings-tabs" id="tpSettingsTabs" role="tablist" aria-label="设置分区">
+          <button type="button" role="tab" data-settings-tab="general" data-pb-id="settings-tab-general" data-pb-label="设置分区：通用" aria-selected="true">通用</button>
+          <button type="button" role="tab" data-settings-tab="shortcuts" data-pb-id="settings-tab-shortcuts" data-pb-label="设置分区：快捷键" aria-selected="false">快捷键</button>
+        </div>
+
+        <div class="tp-settings-panel" data-settings-panel="general">
+          <div class="tp-settings-row" data-pb-id="setting-workspace-name" data-pb-label="设置项：工作区名称">
+            <div><div class="tp-setting-title">工作区名称</div><div class="tp-setting-desc">显示在顶栏与导出文件中的名称</div></div>
+            <input type="text" class="tp-setting-input" value="TaskPulse 发布与待办" aria-label="工作区名称">
+          </div>
+          <div class="tp-settings-row" data-pb-id="setting-default-view" data-pb-label="设置项：默认视图">
+            <div><div class="tp-setting-title">默认视图</div><div class="tp-setting-desc">打开工作台后优先显示</div></div>
+            <select class="tp-setting-input" aria-label="默认视图"><option>收件箱</option><option>发布看板</option></select>
+          </div>
+          <div class="tp-settings-row" data-pb-id="setting-notify" data-pb-label="设置项：高优提醒">
+            <div><div class="tp-setting-title">高优任务提醒</div><div class="tp-setting-desc">阻塞与高优任务变更时发送企业 IM 提醒</div></div>
+            <button type="button" class="tp-toggle" aria-pressed="true" data-pb-id="setting-notify-toggle" data-pb-label="高优提醒开关" data-pb-state="active" data-notify-toggle="1">已开启</button>
+          </div>
+        </div>
+
+        <div class="tp-settings-panel" data-settings-panel="shortcuts" hidden>
+          <p class="tp-shortcuts-hint">以下快捷键仅在演示内生效；工作台自身的命令面板快捷键由 Protobench 外壳接管。</p>
+          <div class="tp-shortcuts-grid">
+            <div class="tp-settings-row" data-pb-id="setting-shortcut-nav" data-pb-label="快捷键：上下移动">
+              <div><div class="tp-setting-title">上下移动选中任务</div><div class="tp-setting-desc">收件箱页内</div></div>
+              <kbd class="tp-kbd">j</kbd><kbd class="tp-kbd">k</kbd>
+            </div>
+            <div class="tp-settings-row" data-pb-id="setting-shortcut-detail" data-pb-label="快捷键：切换详情抽屉">
+              <div><div class="tp-setting-title">打开 / 收起详情抽屉</div><div class="tp-setting-desc">针对当前选中任务</div></div>
+              <kbd class="tp-kbd">Enter</kbd>
+            </div>
+            <div class="tp-settings-row" data-pb-id="setting-shortcut-done" data-pb-label="快捷键：切换完成状态">
+              <div><div class="tp-setting-title">切换完成状态</div><div class="tp-setting-desc">收件箱页内</div></div>
+              <kbd class="tp-kbd">Space</kbd>
+            </div>
+            <div class="tp-settings-row" data-pb-id="setting-shortcut-quickadd" data-pb-label="快捷键：快速添加">
+              <div><div class="tp-setting-title">快速添加任务</div><div class="tp-setting-desc">聚焦快速添加输入框</div></div>
+              <kbd class="tp-kbd">n</kbd>
+            </div>
+            <div class="tp-settings-row" data-pb-id="setting-shortcut-escape" data-pb-label="快捷键：关闭或清空">
+              <div><div class="tp-setting-title">关闭抽屉 / 清空搜索</div><div class="tp-setting-desc">逐级退出</div></div>
+              <kbd class="tp-kbd">Esc</kbd>
+            </div>
+            <div class="tp-settings-row" data-pb-id="setting-shortcut-pages" data-pb-label="快捷键：切换页面">
+              <div><div class="tp-setting-title">切换页面</div><div class="tp-setting-desc">收件箱 / 发布看板 / 设置</div></div>
+              <kbd class="tp-kbd">Alt+1</kbd><kbd class="tp-kbd">Alt+2</kbd><kbd class="tp-kbd">Alt+3</kbd>
+            </div>
+          </div>
+        </div>
+      </div>
+    </section>
+
+    <footer class="tp-foot">
+      <span>TaskPulse · v2 分栏卡片 + 详情抽屉</span>
+      <span>快捷键 j / k / Enter / Space / n / Esc / Alt+1·2·3</span>
+    </footer>
+  </div>
+
+  <noscript>
+    <p class="tp-noscript">TaskPulse 收件箱（v2 分栏卡片）：支付网关灰度、订单导出修复、优惠券规则评审、引导页文案校对、退款回调重试、库存预警模板。启用 JavaScript 后可交互。</p>
+  </noscript>
+  <script src="app.js"></script>
+  <script defer src="../../bridge.js"></script>
+</body>
+</html>

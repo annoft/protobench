@@ -1,0 +1,163 @@
+<!doctype html>
+<html lang="zh-CN">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <meta name="protobench-version" content="v3">
+  <title>TaskPulse · v3 紧凑工具栏 + 键盘优先候选版</title>
+  <link rel="stylesheet" href="styles.css">
+</head>
+<body data-pb-page="inbox" data-pb-section="all" data-scenario="normal">
+  <div class="ta-app">
+    <header class="ta-top" data-pb-id="topbar" data-pb-label="顶部栏">
+      <div class="ta-brand">
+        <span class="ta-logo" aria-hidden="true">TP</span>
+        <div class="ta-brand-text">
+          <h1>TaskPulse</h1>
+          <p>发布与待办工作台</p>
+        </div>
+      </div>
+      <nav class="ta-nav" id="taNav" aria-label="主导航">
+        <button type="button" class="ta-nav-btn" data-nav-page="inbox" data-pb-id="nav-inbox" data-pb-label="导航：收件箱" data-pb-state="active" aria-pressed="true">收件箱</button>
+        <button type="button" class="ta-nav-btn" data-nav-page="board" data-pb-id="nav-board" data-pb-label="导航：发布看板" data-pb-state="closed" aria-pressed="false">发布看板</button>
+        <button type="button" class="ta-nav-btn" data-nav-page="settings" data-pb-id="nav-settings" data-pb-label="导航：设置" data-pb-state="closed" aria-pressed="false">设置</button>
+      </nav>
+      <div class="ta-top-actions">
+        <input id="taSearch" class="ta-search" type="search" placeholder="搜索任务…" aria-label="搜索任务" data-pb-id="search-input" data-pb-label="搜索框" autocomplete="off">
+        <button type="button" class="ta-ghost" id="taThemeBtn" data-pb-id="theme-toggle" data-pb-label="切换主题">主题</button>
+      </div>
+    </header>
+
+    <!-- ================= INBOX ================= -->
+    <section id="taInboxView" class="ta-view" aria-label="收件箱">
+      <div class="ta-headline">
+        <div class="ta-titlewrap">
+          <h2>收件箱</h2>
+          <p class="ta-sub">全部待办与发布分诊 · 键盘优先</p>
+        </div>
+        <div class="ta-counters" aria-label="状态统计">
+          <span class="ta-counter" title="全部任务"><b id="taCountAll">0</b>全部</span>
+          <span class="ta-counter" title="未完成"><b id="taCountOpen">0</b>未完成</span>
+          <span class="ta-counter ta-counter-warn" title="阻塞 / 高优未完成"><b id="taCountBlocked">0</b>阻塞</span>
+          <span class="ta-counter ta-counter-ok" title="已完成"><b id="taCountDone">0</b>已完成</span>
+        </div>
+        <button type="button" class="ta-cta" id="taNewTask" data-pb-id="btn-new-task" data-pb-label="新建任务">＋ 新建任务</button>
+      </div>
+
+      <div class="ta-toolbar" data-pb-id="inbox-toolbar" data-pb-label="收件箱工具栏">
+        <div class="ta-filters" id="taFilters" role="group" aria-label="任务筛选"></div>
+        <div class="ta-quickadd">
+          <input id="taQuickAdd" type="text" placeholder="快速添加任务…" aria-label="快速添加任务" data-pb-id="quick-add" data-pb-label="快速添加输入框" autocomplete="off">
+          <button type="button" class="ta-quickadd-btn" id="taQuickAddBtn" data-pb-id="quick-add-submit" data-pb-label="快速添加提交" aria-label="添加任务">＋</button>
+        </div>
+      </div>
+
+      <div class="ta-split">
+        <div class="ta-listpane">
+          <ul class="ta-tasklist" id="taTaskList" role="listbox" aria-label="任务列表"></ul>
+          <div class="ta-empty" id="taEmptyState" hidden>
+            <div class="ta-empty-icon" aria-hidden="true">⌘</div>
+            <h3 id="taEmptyTitle">还没有任务</h3>
+            <p id="taEmptyDesc">新建第一条任务，或用快捷键 n 快速添加。</p>
+            <button type="button" class="ta-cta ta-cta-empty" id="taEmptyAction" data-pb-id="empty-new-task" data-pb-label="新建第一条任务">新建第一条任务</button>
+          </div>
+        </div>
+        <aside class="ta-drawer" id="taDrawer" aria-label="任务详情抽屉" data-pb-id="task-drawer" data-pb-label="任务详情抽屉" hidden>
+          <header class="ta-drawer-head">
+            <h3 id="taDrawerTitle">任务详情</h3>
+            <button type="button" class="ta-iconbtn" data-pb-id="drawer-x" data-pb-label="关闭抽屉" data-drawer-close="1" aria-label="关闭">×</button>
+          </header>
+          <div class="ta-drawer-body" id="taDrawerBody"></div>
+        </aside>
+      </div>
+    </section>
+
+    <!-- ================= BOARD ================= -->
+    <section id="taBoardView" class="ta-view" aria-label="发布看板" hidden>
+      <div class="ta-headline">
+        <div class="ta-titlewrap">
+          <h2>发布看板 · 里程碑</h2>
+          <p class="ta-sub">待排期 / 进行中 / 已发布</p>
+        </div>
+        <button type="button" class="ta-ghost" data-nav-page="inbox" data-pb-id="board-back" data-pb-label="回到收件箱">返回收件箱</button>
+      </div>
+      <div class="ta-board" id="taBoard"></div>
+      <div class="ta-empty" id="taBoardEmpty" hidden>
+        <div class="ta-empty-icon" aria-hidden="true">◇</div>
+        <h3>还没有发布里程碑</h3>
+        <p>当前情景没有任何发布项，可以切换到「日常工作流」。</p>
+      </div>
+    </section>
+
+    <!-- ================= SETTINGS ================= -->
+    <section id="taSettingsView" class="ta-view" aria-label="工作区设置" hidden>
+      <div class="ta-headline">
+        <div class="ta-titlewrap">
+          <h2>工作区设置</h2>
+          <p class="ta-sub">通用偏好与快捷键</p>
+        </div>
+      </div>
+      <div class="ta-settings" data-pb-id="settings-card" data-pb-label="设置卡片">
+        <div class="ta-settings-tabs" id="taSettingsTabs" role="tablist" aria-label="设置分区">
+          <button type="button" role="tab" data-settings-tab="general" data-pb-id="settings-tab-general" data-pb-label="设置分区：通用" aria-selected="true">通用</button>
+          <button type="button" role="tab" data-settings-tab="shortcuts" data-pb-id="settings-tab-shortcuts" data-pb-label="设置分区：快捷键" aria-selected="false">快捷键</button>
+        </div>
+
+        <div class="ta-settings-panel" data-settings-panel="general">
+          <div class="ta-settings-row" data-pb-id="setting-workspace-name" data-pb-label="设置项：工作区名称">
+            <div class="ta-setting-text"><div class="ta-setting-title">工作区名称</div><div class="ta-setting-desc">显示在顶栏与导出文件中的名称</div></div>
+            <input type="text" class="ta-setting-input" value="TaskPulse 发布与待办" aria-label="工作区名称">
+          </div>
+          <div class="ta-settings-row" data-pb-id="setting-default-view" data-pb-label="设置项：默认视图">
+            <div class="ta-setting-text"><div class="ta-setting-title">默认视图</div><div class="ta-setting-desc">打开工作台后优先显示</div></div>
+            <select class="ta-setting-input" aria-label="默认视图"><option>收件箱</option><option>发布看板</option></select>
+          </div>
+          <div class="ta-settings-row" data-pb-id="setting-notify" data-pb-label="设置项：高优提醒">
+            <div class="ta-setting-text"><div class="ta-setting-title">高优任务提醒</div><div class="ta-setting-desc">阻塞与高优任务变更时发送企业 IM 提醒</div></div>
+            <button type="button" class="ta-toggle" aria-pressed="true" data-pb-id="setting-notify-toggle" data-pb-label="高优提醒开关" data-pb-state="active" data-notify-toggle="1">已开启</button>
+          </div>
+        </div>
+
+        <div class="ta-settings-panel" data-settings-panel="shortcuts" hidden>
+          <p class="ta-shortcuts-hint">以下快捷键仅在演示内生效；命令面板快捷键由 Protobench 外壳接管（默认 Ctrl+Shift+K）。</p>
+          <div class="ta-shortcut-row" data-pb-id="setting-shortcut-nav" data-pb-label="快捷键：上下移动">
+            <div class="ta-setting-text"><div class="ta-setting-title">上下移动选中任务</div><div class="ta-setting-desc">收件箱页内</div></div>
+            <span class="ta-kbd-group"><kbd class="ta-kbd">j</kbd><kbd class="ta-kbd">k</kbd><kbd class="ta-kbd">↑</kbd><kbd class="ta-kbd">↓</kbd></span>
+          </div>
+          <div class="ta-shortcut-row" data-pb-id="setting-shortcut-detail" data-pb-label="快捷键：切换详情抽屉">
+            <div class="ta-setting-text"><div class="ta-setting-title">打开 / 收起详情抽屉</div><div class="ta-setting-desc">针对当前选中任务</div></div>
+            <span class="ta-kbd-group"><kbd class="ta-kbd">Enter</kbd></span>
+          </div>
+          <div class="ta-shortcut-row" data-pb-id="setting-shortcut-done" data-pb-label="快捷键：切换完成状态">
+            <div class="ta-setting-text"><div class="ta-setting-title">切换完成状态</div><div class="ta-setting-desc">收件箱页内</div></div>
+            <span class="ta-kbd-group"><kbd class="ta-kbd">Space</kbd></span>
+          </div>
+          <div class="ta-shortcut-row" data-pb-id="setting-shortcut-quickadd" data-pb-label="快捷键：快速添加">
+            <div class="ta-setting-text"><div class="ta-setting-title">快速添加任务</div><div class="ta-setting-desc">聚焦快速添加输入框</div></div>
+            <span class="ta-kbd-group"><kbd class="ta-kbd">n</kbd></span>
+          </div>
+          <div class="ta-shortcut-row" data-pb-id="setting-shortcut-escape" data-pb-label="快捷键：关闭或清空">
+            <div class="ta-setting-text"><div class="ta-setting-title">关闭抽屉 / 清空搜索</div><div class="ta-setting-desc">逐级退出</div></div>
+            <span class="ta-kbd-group"><kbd class="ta-kbd">Esc</kbd></span>
+          </div>
+          <div class="ta-shortcut-row" data-pb-id="setting-shortcut-pages" data-pb-label="快捷键：切换页面">
+            <div class="ta-setting-text"><div class="ta-setting-title">切换页面</div><div class="ta-setting-desc">收件箱 / 发布看板 / 设置</div></div>
+            <span class="ta-kbd-group"><kbd class="ta-kbd">Alt+1</kbd><kbd class="ta-kbd">Alt+2</kbd><kbd class="ta-kbd">Alt+3</kbd></span>
+          </div>
+        </div>
+      </div>
+    </section>
+
+    <footer class="ta-foot">
+      <span>TaskPulse · v3 紧凑工具栏 + 键盘优先候选版</span>
+      <span>j / k 移动 · Enter 抽屉 · Space 完成 · n 新建 · Esc 关闭 · Alt+1·2·3 切页</span>
+    </footer>
+  </div>
+
+  <noscript>
+    <p class="ta-noscript">TaskPulse 收件箱（v3）：支付网关灰度、订单导出修复、优惠券规则评审、引导页文案校对、退款回调重试、库存预警模板。启用 JavaScript 后可交互。</p>
+  </noscript>
+  <script src="app.js"></script>
+  <script defer src="../../bridge.js"></script>
+</body>
+</html>

@@ -1,0 +1,100 @@
+<!doctype html>
+<html lang="zh-CN">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <meta name="protobench-version" content="v1">
+  <title>TaskPulse · v1 经典列表基线</title>
+  <link rel="stylesheet" href="styles.css">
+</head>
+<body data-pb-page="inbox" data-pb-section="all" data-scenario="normal">
+  <div class="tb-app">
+    <header class="tb-top">
+      <div class="tb-brand">
+        <span class="tb-logo" aria-hidden="true">TP</span>
+        <div class="tb-brand-text">
+          <h1>TaskPulse</h1>
+          <p>发布与待办工作台</p>
+        </div>
+      </div>
+      <nav class="tb-nav" id="tbPageNav" aria-label="主导航">
+        <button type="button" class="tb-nav-btn" data-nav-page="inbox" data-pb-id="nav-inbox" data-pb-label="导航：收件箱" data-pb-state="active" aria-pressed="true">收件箱</button>
+        <button type="button" class="tb-nav-btn" data-nav-page="board" data-pb-id="nav-board" data-pb-label="导航：发布看板" data-pb-state="closed" aria-pressed="false">发布看板</button>
+        <button type="button" class="tb-nav-btn" data-nav-page="settings" data-pb-id="nav-settings" data-pb-label="导航：设置" data-pb-state="closed" aria-pressed="false">设置</button>
+      </nav>
+      <div class="tb-top-actions">
+        <input id="tbSearch" class="tb-search" type="search" placeholder="搜索任务、标签、负责人" aria-label="搜索任务" data-pb-id="search-input" data-pb-label="搜索框" autocomplete="off">
+        <button type="button" class="tb-ghost" id="tbThemeBtn" data-pb-id="theme-toggle" data-pb-label="切换主题">主题</button>
+      </div>
+    </header>
+
+    <section id="tbInboxView" class="tb-view">
+      <div class="tb-headline">
+        <div>
+          <h2>收件箱</h2>
+          <p class="tb-sub">全部待办与发布分诊 · v1 经典列表基线</p>
+        </div>
+        <button type="button" class="btn-primary-bulky" id="tbNewTask" data-pb-id="btn-new-task" data-pb-label="新建任务">＋ 新建任务</button>
+      </div>
+
+      <div class="tb-kpis">
+        <div class="tb-kpi"><span class="tb-kpi-num" id="kpiDue">0</span><span class="tb-kpi-label">待处理</span></div>
+        <div class="tb-kpi"><span class="tb-kpi-num" id="kpiDoing">0</span><span class="tb-kpi-label">进行中</span></div>
+        <div class="tb-kpi tb-kpi-warn"><span class="tb-kpi-num" id="kpiBlocked">0</span><span class="tb-kpi-label">阻塞</span></div>
+      </div>
+
+      <div class="tb-toolbar" data-pb-id="inbox-toolbar" data-pb-label="收件箱工具栏">
+        <div class="tb-filters" id="tbFilters" role="group" aria-label="任务筛选"></div>
+        <div class="tb-quickadd">
+          <input id="tbQuickAdd" type="text" placeholder="快速添加任务…" aria-label="快速添加任务" data-pb-id="quick-add" data-pb-label="快速添加输入框" autocomplete="off">
+          <button type="button" class="tb-quickadd-btn" id="tbQuickAddBtn" data-pb-id="quick-add-submit" data-pb-label="快速添加提交">添加</button>
+        </div>
+      </div>
+
+      <div class="tb-table-wrap">
+        <table class="tb-table" id="tbTaskTable">
+          <caption class="tb-caption">任务列表</caption>
+          <thead>
+            <tr>
+              <th scope="col">优先级</th>
+              <th scope="col">任务</th>
+              <th scope="col">状态</th>
+              <th scope="col">负责人</th>
+              <th scope="col">截止</th>
+              <th scope="col">操作</th>
+            </tr>
+          </thead>
+          <tbody></tbody>
+        </table>
+        <div class="tb-empty" id="tbEmptyState" hidden>
+          <div class="tb-empty-icon" aria-hidden="true">✓</div>
+          <h3 id="tbEmptyTitle">还没有任务</h3>
+          <p id="tbEmptyDesc">新建第一条任务，开始今天的发布分诊。</p>
+          <button type="button" class="btn-primary-bulky" id="tbEmptyAction" data-pb-id="empty-new-task" data-pb-label="新建第一条任务">新建第一条任务</button>
+        </div>
+      </div>
+    </section>
+
+    <section id="tbOtherView" class="tb-view" hidden>
+      <div class="tb-headline">
+        <div>
+          <h2 id="tbOtherTitle">工作区设置 · 通用</h2>
+          <p class="tb-sub" id="tbOtherDesc"></p>
+        </div>
+      </div>
+      <ul class="tb-other-list" id="tbOtherList"></ul>
+    </section>
+
+    <footer class="tb-foot">
+      <span>TaskPulse · v1 经典列表基线</span>
+      <span>原型版本 v1 · 只读演示</span>
+    </footer>
+  </div>
+
+  <noscript>
+    <p class="tb-noscript">TaskPulse 收件箱：6 条任务（支付网关灰度、订单导出修复、优惠券规则评审、引导页文案校对、退款回调重试、库存预警模板）。启用 JavaScript 后可交互。</p>
+  </noscript>
+  <script src="app.js"></script>
+  <script defer src="../../bridge.js"></script>
+</body>
+</html>

@@ -1,0 +1,5 @@
+# Protobench runtime/temporary artifacts (never commit)
+_screenshots/
+__pycache__/
+*.pyc
+*.tmp

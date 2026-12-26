@@ -1,0 +1,97 @@
+name: CI
+
+on:
+  push:
+    branches: [main]
+  pull_request:
+    branches: [main]
+  workflow_dispatch:
+
+concurrency:
+  group: ci-${{ github.workflow }}-${{ github.ref }}
+  cancel-in-progress: ${{ github.ref != 'refs/heads/main' }}
+
+jobs:
+  test:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.11"
+
+      - uses: actions/setup-node@v4
+        with:
+          node-version: "20"
+
+      - name: Ensure Chromium-based browser
+        run: |
+          if command -v google-chrome >/dev/null 2>&1; then
+            google-chrome --version
+          elif command -v chromium-browser >/dev/null 2>&1; then
+            chromium-browser --version
+          elif command -v chromium >/dev/null 2>&1; then
+            chromium --version
+          else
+            sudo apt-get update
+            sudo apt-get install -y chromium-browser || sudo apt-get install -y chromium
+            (command -v chromium || command -v chromium-browser) --version
+          fi
+
+      - name: JS syntax check (node --check)
+        run: |
+          set -euo pipefail
+          count=0
+          while IFS= read -r -d '' f; do
+            node --check "$f"
+            count=$((count + 1))
+          done < <(find . -name '*.js' -not -path './.git/*' -print0)
+          echo "node --check OK: $count files"
+          if [ "$count" -lt 7 ]; then
+            echo "expected at least 7 JS files, got $count" >&2
+            exit 1
+          fi
+
+      - name: Python syntax check (ast.parse)
+        run: |
+          set -euo pipefail
+          export PYTHONDONTWRITEBYTECODE=1
+          python3 -B - <<'PY'
+          import ast
+          import pathlib
+          files = [p for p in pathlib.Path(".").rglob("*.py") if ".git" not in p.parts]
+          for p in files:
+              ast.parse(p.read_text(encoding="utf-8"), filename=str(p))
+          print("ast.parse OK:", len(files), "files")
+          if len(files) < 4:
+              raise SystemExit("expected at least 4 Python files")
+          PY
+
+      - name: Shell parity + digest drift check
+        run: |
+          set -euo pipefail
+          export PYTHONDONTWRITEBYTECODE=1
+          shell="skills/protobench/assets/shell"
+          ex="examples/task-pulse"
+          for n in index.html workbench.css workbench.js bridge.js snapshots.js serve.py; do
+            a=$(sha256sum "$shell/$n" | cut -d' ' -f1)
+            b=$(sha256sum "$ex/$n" | cut -d' ' -f1)
+            if [ "$a" != "$b" ]; then
+              echo "shell parity drift: $n" >&2
+              exit 1
+            fi
+            echo "shell parity OK: $n"
+          done
+          out=$(python3 -B protobench.py digest examples/task-pulse)
+          echo "$out"
+          if echo "$out" | grep -q "DRIFT"; then
+            echo "digest drift detected" >&2
+            exit 1
+          fi
+          echo "$out" | grep -q "match"
+
+      - name: Full test suite
+        env:
+          PYTHONDONTWRITEBYTECODE: "1"
+        run: python3 -B -m unittest discover -s tests -v
