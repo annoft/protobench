@@ -314,6 +314,14 @@ class BrowserE2E(unittest.TestCase):
         self.runner.start()
         self.addCleanup(self._stop_runner)
         self.runner.connect_page()
+        # CI / Docker images often ship an en-US or POSIX (C) browser default,
+        # while the assertions below expect the workbench's zh-CN sample state
+        # (The example config uses locale "auto"). Pin the headless browser to
+        # zh-CN for every test; the i18n tests override it explicitly and clear
+        # it afterwards.
+        self._lang_override_depth = 0
+        self._engine_langs = ["zh-CN", "zh"]
+        self._apply_language_override()
         self.runner.set_viewport(1440, 900)
         self._open_workbench()
         # Sanity: workbench boots
@@ -1054,34 +1062,34 @@ class BrowserE2E(unittest.TestCase):
     # ======================================================================
     # 11. i18n: auto locale detection (navigator.languages), fallback to en
     # ======================================================================
-    def _set_languages(self, *langs):
-        self.runner.ws.call(
-            "Emulation.setLocaleOverride",
-            {"locale": langs[0] if langs else "en-US"},
-            timeout=10,
-        )
-        self.runner.ws.call(
-            "Emulation.setUserAgentOverride",
-            {
-                "userAgent": self.js("navigator.userAgent"),
-                "acceptLanguage": ",".join(langs),
-            },
-            timeout=10,
-        )
-
-    def _clear_language_override(self):
-        try:
-            self.runner.ws.call("Emulation.setLocaleOverride", {"locale": ""}, timeout=10)
-        except Exception:
-            pass
+    def _apply_language_override(self):
+        langs = list(self._engine_langs)
         try:
             self.runner.ws.call(
+                "Emulation.setLocaleOverride",
+                {"locale": langs[0] if langs else "en-US"},
+                timeout=10,
+            )
+            self.runner.ws.call(
                 "Emulation.setUserAgentOverride",
-                {"userAgent": self.js("navigator.userAgent"), "acceptLanguage": ""},
+                {
+                    "userAgent": self.js("navigator.userAgent"),
+                    "acceptLanguage": ",".join(langs),
+                },
                 timeout=10,
             )
         except Exception:
             pass
+
+    def _set_languages(self, *langs):
+        self._engine_langs = [l for l in langs if l]
+        self._apply_language_override()
+
+    def _clear_language_override(self):
+        # Restore the pinned zh-CN test locale (never leak an i18n test's
+        # override into later tests on Windows or Linux CI).
+        self._engine_langs = ["zh-CN", "zh"]
+        self._apply_language_override()
 
     def test_11_locale_auto_detection(self):
         self.addCleanup(self._clear_language_override)
