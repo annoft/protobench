@@ -27,6 +27,7 @@ jobs:
 
       - name: Ensure Chromium-based browser
         run: |
+          set -euo pipefail
           if command -v google-chrome >/dev/null 2>&1; then
             google-chrome --version
           elif command -v chromium-browser >/dev/null 2>&1; then
@@ -36,7 +37,8 @@ jobs:
           else
             sudo apt-get update
             sudo apt-get install -y chromium-browser || sudo apt-get install -y chromium
-            (command -v chromium || command -v chromium-browser) --version
+            chrome_bin="$(command -v chromium || command -v chromium-browser)"
+            "$chrome_bin" --version
           fi
 
       - name: JS syntax check (node --check)
