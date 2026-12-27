@@ -10,7 +10,7 @@
 Zero build step. Zero npm/pip dependencies (Python 3.9+ stdlib only). Works for **Web, React, GPUI, Electron, Tauri, Qt, WPF, SwiftUI**, and any desktop or web stack.
 
 ![Protobench Workbench](docs/images/workbench-en.png)
-*Version picker & approval badge (`v3 ✓ Approved`) · Always-visible off-canvas Demo Simulator · Live prototype with status-colored pins · Notes drawer linked by curved Bezier connectors.*
+*Pane-header version picker & approval badge (`v3 ✓ Approved`) · Always-visible off-canvas Demo Simulator · Live prototype with status-colored pins · Notes drawer linked by curved Bezier connectors.*
 
 ---
 
@@ -59,10 +59,10 @@ python protobench.py init .protobench/checkout --title "Checkout Redesign"
 ## Key Features
 
 ![Split Compare](docs/images/split-compare-en.png)
-*Side-by-side Split Compare (`v3 ✓ Approved` vs `v2`) with synchronized scenarios, pages, Simulator controls, and hover note previews.*
+*Side-by-side Split Compare (`v3 ✓ Approved` vs `v2`): per-pane version, scenario, and page controls with synced or independent navigation, dual Bezier connectors, and one-click `View v1` / `Compare v1↔v2` on resolved notes.*
 
 - **Immutable shell, minimal contract** — Six static shell files host any number of plain HTML/CSS/JS `versions/vN/`; you only edit `protobench.config.js` and new versions.
-- **Anchored feedback & live connectors** — `Shift+Click` any element to capture its bounding box, computed styles, viewport, scroll, and interactive state into a single `feedback.json` (`open` → `resolved` / `deferred`). Status-colored pins carry forward to later versions and link to drawer cards via curved SVG Beziers.
+- **Anchored feedback & live connectors** — `Shift+Click` any element to record its geometry, computed styles, viewport, and state in one `feedback.json` (`open` → `resolved` / `deferred`). Cards stay clutter-free (full context is exported for agents); clicking a resolved note opens its resolved version directly with `View v(N-1)` / `Compare v(N-1)↔vN`, and Split Compare draws dual Bezier connectors to both panes.
 - **Off-canvas Demo Simulator** — Keep mock triggers out of the prototype UI. Declare optional `ProtobenchDemo.controls` to render an always-visible Top/Left Simulator bar (auto-hidden when 0 controls; synced in Split Compare).
 - **Pure-Demo screenshots & headless audit** — Capture Demo-only PNGs in one click (`POST /api/screenshot`, zero shell chrome), or run `screenshot` across viewports for an automated overflow/clipping/console-error `report.md`.
 - **100% keyboard passthrough & bilingual UI** — Zero bare-key hijacking (`Space`, `/`, `Esc`, `Alt+1..9` all reach your demo). Workbench actions live behind `Ctrl+Shift+K`. Built-in `zh-CN` / `en` auto-detection plus zero-edit custom locale packs.
@@ -77,7 +77,7 @@ python protobench.py init .protobench/checkout --title "Checkout Redesign"
 | Add or edit a note | `Shift+Click` any element (trigger modifier switchable in top bar) |
 | Focus a note from canvas | Click its corner badge (`#1`) |
 | Command Palette | `Ctrl+Shift+K` / `Cmd+Shift+K` (customizable or disableable; `Esc` returns focus to demo) |
-| Compare versions | Top-bar **Split Compare** (`A` vs `B`, swap & sync) |
+| Compare versions | Top-bar **Split Compare** (`A` vs `B`, pane-header version/scenario/page controls, swap & optional sync) |
 | Pure Demo screenshot | Top-bar **Shot** button (`_screenshots/`, Downloads, or custom folder) |
 
 | Command | Purpose |

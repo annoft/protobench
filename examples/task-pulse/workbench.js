@@ -174,6 +174,12 @@
       editorRequired: '请填写批注内容',
       editorContext: '位置',
       resolutionTitle: '解决说明', resolvedIn: '解决于', byAgent: 'Agent', byUser: '用户',
+      resView: '回看 {v}', resCompare: '对比 {a}↔{b}',
+      resMoved: '{v} 移至「{page}」',
+      syncCompareShort: '同步',
+      paneVersionLabel: '版本 A', paneVersionBLabel: '版本 B',
+      paneScenarioLabel: '情景 A', paneScenarioBLabel: '情景 B',
+      panePageLabel: '页面 A', panePageBLabel: '页面 B',
       noteTime: '时间',
       removeVersionTitle: '永久删除 {v}？',
       removeVersionScope: '仅删除 versions/{id}/ 下的快照文件；批注保留。',
@@ -186,7 +192,6 @@
       filterVersionsPlaceholder: '按版本号或名称筛选',
       versionFilterEmpty: '没有匹配的版本',
       thisIsA: 'A', thisIsB: 'B',
-      noticeTitle: '提示',
       storedLampLocal: '仅存于本机浏览器 · 点击「同步」绑定本地目录或运行 serve.py',
       storedLampServer: '已连接本地服务 · 实时写入 feedback.json',
       storedLampFs: '已绑定本地目录 · 实时写入 feedback.json',
@@ -236,7 +241,6 @@
       searchEmpty: '没有匹配项',
       paletteHint: '提示',
       selectorTrigger: '按住触发标注的修饰键',
-      perVersionNotice: '提示',
       editorTextLabel: '批注内容',
       onlyCurrentTitle: '显示本版提出、本版解决以及从旧版顺延（未处理/暂缓/返工）的批注；已在更早版本解决的自动隐藏',
       close: '关闭',
@@ -351,6 +355,12 @@
       editorRequired: 'Please enter a note',
       editorContext: 'Location',
       resolutionTitle: 'Resolution', resolvedIn: 'Resolved in', byAgent: 'Agent', byUser: 'User',
+      resView: 'View {v}', resCompare: 'Compare {a}↔{b}',
+      resMoved: 'Moved to "{page}" in {v}',
+      syncCompareShort: 'Sync',
+      paneVersionLabel: 'Version A', paneVersionBLabel: 'Version B',
+      paneScenarioLabel: 'Scenario A', paneScenarioBLabel: 'Scenario B',
+      panePageLabel: 'Page A', panePageBLabel: 'Page B',
       noteTime: 'Time',
       removeVersionTitle: 'Permanently delete {v}?',
       removeVersionScope: 'Only versions/{id}/ snapshot files are removed; notes are kept.',
@@ -363,7 +373,6 @@
       filterVersionsPlaceholder: 'Filter by id or name',
       versionFilterEmpty: 'No matching version',
       thisIsA: 'A', thisIsB: 'B',
-      noticeTitle: 'Notice',
       storedLampLocal: 'Local only · click to bind a directory or run serve.py',
       storedLampServer: 'Connected to local server · writing feedback.json',
       storedLampFs: 'Directory bound · writing feedback.json',
@@ -413,7 +422,6 @@
       searchEmpty: 'No match',
       paletteHint: 'Hint',
       selectorTrigger: 'Hold to trigger annotation',
-      perVersionNotice: 'Notice',
       editorTextLabel: 'Note text',
       onlyCurrentTitle: 'Show notes raised or resolved in this version plus carried-forward open/deferred/rework items; hide items already settled earlier',
       close: 'Close',
@@ -939,13 +947,35 @@
   }
   const toInt = (n, fallback = 0) => (Number.isFinite(n) ? Math.round(n) : fallback);
 
+  // Parse a "page/section" (or "page") route string into a state object.
+  function parseResolvedRoute(raw) {
+    if (typeof raw !== 'string' || !raw.trim()) return null;
+    const parts = raw.trim().split('/');
+    const page = (parts.shift() || '').trim();
+    const section = parts.join('/').trim();
+    if (!page) return null;
+    const state = sanitizeState({ page, section });
+    return state && state.page ? state : null;
+  }
+
+  // Optional `resolvedState` / `resolvedRoute` record where the element moved
+  // when resolved (e.g. relocated to another page in the resolving version).
   function normalizeResolution(raw) {
     if (!raw || typeof raw !== 'object' || Array.isArray(raw)) return null;
     const summary = typeof raw.summary === 'string' ? raw.summary.slice(0, RES_MAX) : '';
     const resolvedInVersion = typeof raw.resolvedInVersion === 'string' && raw.resolvedInVersion ? raw.resolvedInVersion.slice(0, 80) : null;
     const resolvedAt = typeof raw.resolvedAt === 'string' && raw.resolvedAt ? raw.resolvedAt : nowIso();
     const by = raw.by === 'agent' ? 'agent' : 'user';
-    return { summary, resolvedInVersion, resolvedAt, by };
+    const out = { summary, resolvedInVersion, resolvedAt, by };
+    if (raw.resolvedState && typeof raw.resolvedState === 'object' && !Array.isArray(raw.resolvedState)) {
+      const st = sanitizeState(raw.resolvedState);
+      if (st && (st.page || st.section)) out.resolvedState = st;
+    }
+    if (!out.resolvedState && typeof raw.resolvedRoute === 'string' && raw.resolvedRoute.trim()) {
+      const st = parseResolvedRoute(raw.resolvedRoute);
+      if (st) out.resolvedState = st;
+    }
+    return out;
   }
 
   function normalizeAnchor(raw) {
@@ -1109,7 +1139,8 @@
   feedback = readLocalFeedback();
 
   /* ------------------------------------------------------------------ *
-   * 6. Version registry helpers (aliases, labels, notices, scenarios)
+   * 6. Version registry helpers (aliases, labels, scenarios)
+   *    (`versions[].notices` in config is silently ignored; zero UI.)
    * ------------------------------------------------------------------ */
   const missing = new Set();
   const damaged = new Set();
@@ -1202,50 +1233,6 @@
     return { ...(state || {}), page: item.page, section: item.section || '' };
   };
   const sameRoute = (a, b) => !!a && !!b && a.page === b.page && (a.section || '') === (b.section || '');
-  // Resolve the localized notice for a pane's route (pre-alias key first, then canonical).
-  function routeNoticeMatch(v, item, state) {
-    if (!v || !item) return { text: '', preAliasRoute: null };
-    const alias = (v.aliases && typeof v.aliases === 'object') ? v.aliases : {};
-    // Pre-alias route key: e.g. state {page:'settings', section:'shortcuts'} with
-    // aliases.shortcuts === 'general' keeps notices['settings/shortcuts'] reachable.
-    let preAliasRoute = null;
-    if (state && state.page && state.section) {
-      let originalSection = state.section;
-      const seen = new Set([originalSection]);
-      while (typeof alias[originalSection] === 'string' && alias[originalSection] && !seen.has(alias[originalSection])) {
-        originalSection = alias[originalSection];
-        seen.add(originalSection);
-      }
-      preAliasRoute = { page: state.page, section: originalSection };
-    }
-    const text = routeNotice(v, item, preAliasRoute);
-    return { text, preAliasRoute };
-  }
-
-  function routeNotice(v, item, preAliasState) {
-    if (!v || !item) return '';
-    const notices = v.notices && typeof v.notices === 'object' ? v.notices : {};
-    const alias = (v.aliases && typeof v.aliases === 'object') ? v.aliases : {};
-    const label = (field) => (typeof field === 'string' && field ? field : '');
-    const preAliasKey = preAliasState ? routeKey(preAliasState) : '';
-    if (preAliasKey && label(notices[preAliasKey])) return notices[preAliasKey];
-    let canonical = item;
-    if (alias[item.section]) canonical = { page: item.page, section: alias[item.section] };
-    const canonicalKey = routeKey(canonical);
-    if (label(notices[canonicalKey])) return notices[canonicalKey];
-    // Legacy shape: notices keyed by "/section" or bare section.
-    if (item.section) {
-      let section = item.section;
-      const seen = new Set([section]);
-      while (typeof alias[section] === 'string' && alias[section] && !seen.has(alias[section])) {
-        section = alias[section];
-        seen.add(section);
-      }
-      if (label(notices['/' + section])) return notices['/' + section];
-      if (label(notices['/' + item.section])) return notices['/' + item.section];
-    }
-    return label(notices[routeKey(item)]);
-  }
   function isVersionAvailable(v) {
     return !!v && !hidden.has(v.id) && !missing.has(v.id);
   }
@@ -1254,6 +1241,28 @@
   }
   function noteCountFor(id) {
     return feedback.notes.filter(n => n.version === id).length;
+  }
+  // State a resolved note points at on its resolving version: the recorded
+  // resolvedState (element may have moved page) else the note's own state.
+  function resolvedTargetStateFor(note) {
+    return note?.resolution?.resolvedState || note?.state || null;
+  }
+  // Index of a version in availableVersions() (oldest -> newest), or -1.
+  function versionAvailableIndex(verId) {
+    if (!verId) return -1;
+    return availableVersions().findIndex(v => v.id === verId);
+  }
+  function previousVersionOf(verId) {
+    const avail = availableVersions();
+    const idx = avail.findIndex(v => v.id === verId);
+    return idx > 0 ? avail[idx - 1] : null;
+  }
+  // Localized human label for a { page, section } route on a version.
+  function routeLabelFor(state, v) {
+    if (!state) return '';
+    const item = v ? matchRoute(state, v) : null;
+    if (item && item.label) return item.label;
+    return [state.page, state.section].filter(Boolean).join(' / ');
   }
 
   /* ------------------------------------------------------------------ *
@@ -1282,33 +1291,6 @@
     const item = matchRoute(note.state, v);
     const pageName = item ? item.label : [note.state?.page, note.state?.section].filter(Boolean).join(' / ');
     return [note.version, scenarioName, pageName, note.anchor?.noteLabel || note.anchor?.noteId || note.anchor?.tag].filter(Boolean).join(' · ');
-  }
-  function contextChips(note) {
-    const chips = [];
-    const rect = note.anchor?.rect;
-    if (rect && (rect.width || rect.height)) chips.push({ kind: 'rect', text: `${rect.width}×${rect.height}` });
-    const styles = note.anchor?.styles || {};
-    const font = [styles.fontSize, styles.fontWeight].filter(Boolean).join('/');
-    if (font) chips.push({ kind: 'font', text: font });
-    for (const name of ['color', 'backgroundColor']) {
-      const value = styles[name];
-      if (typeof value === 'string' && value && value !== 'rgba(0, 0, 0, 0)' && value !== 'transparent') {
-        chips.push({ kind: 'swatch', text: name === 'color' ? value : value, color: value });
-      }
-    }
-    return chips;
-  }
-  function stateSummary(note) {
-    const state = note.state || {};
-    const keys = Object.keys(state).filter(k => k !== 'page' && k !== 'section');
-    if (!keys.length) return '';
-    const parts = keys.slice(0, 3).map(k => {
-      const value = state[k];
-      if (value === null) return k + '=null';
-      if (typeof value === 'object') return k;
-      return k + '=' + String(value).slice(0, 18);
-    });
-    return parts.join(' ');
   }
 
   /* ------------------------------------------------------------------ *
@@ -1655,12 +1637,8 @@
   const presetSelect = $('#viewportPreset');
   const compareToggle = $('#compareToggle');
   const swapBtn = $('#swapBtn');
-  const syncToggle = $('#syncToggle');
-  const versionASelect = $('#versionA');
-  const versionBSelect = $('#versionB');
-  const versionBLabel = $('#versionBLabel');
-  const scenarioSelect = $('#scenario');
-  const sceneSelect = $('#scene');
+  // Version / scenario / page / sync / manage controls live inside each pane
+  // header (.pane-head) and are created per pane in makePane(); see PANE_CTRL.
   const onlyCurrentInput = $('#onlyCurrent');
   const onlyVisibleInput = $('#onlyVisible');
   const connectorLayer = $('#connectorLayer');
@@ -1674,7 +1652,6 @@
   const triggerSelect = $('#triggerSelect');
   const markersToggle = $('#markersToggle');
   const editorAddAnotherBtn = $('#editorAddAnother');
-  const manageBtn = $('#manage');
   const drawerEl = $('#drawer');
   const editorEl = $('#editor');
   const managerEl = $('#manager');
@@ -1697,7 +1674,8 @@
    * 11. Panes: single / split, viewport rendering, scaling, messaging
    * ------------------------------------------------------------------ */
   const PANES = { left: null, right: null };
-  let sceneItemsState = [];
+  // Per-pane live control refs (created in makePane(), re-created with the pane head).
+  const PANE_CTRL = { left: null, right: null };
   let activePane = 'left';
   let paneSeq = 0;
   let stateSyncLock = 0;
@@ -1727,7 +1705,7 @@
 
   function makePane(side) {
     const pane = {
-      side, status: 'loading', token: 0, version: null, scenario: null, fallbackScenario: false,
+      side, status: 'loading', token: 0, version: null, scenario: null,
       frame: null, frameWin: null, stage: null, canvas: null, head: null, root: null,
       ready: false, pendingNote: null, pendingCanvas: null, navigation: 0,
       scale: 1, zoomMode: 'fit', lastRoute: null, lastState: null, pendingRoute: null, startupTimer: null,
@@ -1736,18 +1714,71 @@
       // action history (capped), and pending capture-context requests.
       controls: [], controlHistory: [], captureWaiters: new Map()
     };
-    const badge = el('span', { class: 'pane-badge', text: side === 'left' ? 'A' : 'B' });
-    const title = el('span', { class: 'pane-title' });
+    const isLeft = side === 'left';
+    const badge = el('span', { class: 'pane-badge', text: isLeft ? 'A' : 'B' });
+    // Inline pane-header controls: version select (+ manager on A / sync toggle on B),
+    // scenario select and page select — all reflect THIS pane's version/route.
+    const versionSelect = el('select', {
+      id: isLeft ? 'versionA' : 'versionB',
+      class: 'pane-select pane-version-select' + (isLeft ? ' pane-version-a' : ' pane-version-b'),
+      'aria-label': t(isLeft ? 'paneVersionLabel' : 'paneVersionBLabel')
+    });
+    const scenarioSelect = el('select', {
+      id: isLeft ? 'scenarioA' : 'scenarioB',
+      class: 'pane-select pane-scenario-select',
+      'aria-label': t(isLeft ? 'paneScenarioLabel' : 'paneScenarioBLabel')
+    });
+    const sceneSelect = el('select', {
+      id: isLeft ? 'sceneA' : 'sceneB',
+      class: 'pane-select pane-scene-select',
+      'aria-label': t(isLeft ? 'panePageLabel' : 'panePageBLabel')
+    });
+    let manageBtn = null;
+    let syncBtn = null;
+    if (isLeft) {
+      manageBtn = el('button', {
+        id: 'manage', class: 'btn icon-btn pane-manage-btn', type: 'button', 'aria-haspopup': 'dialog',
+        title: t('manageTitle'), 'aria-label': t('manage')
+      });
+      manageBtn.innerHTML = '<svg viewBox="0 0 20 20" aria-hidden="true"><path d="M4 6h12M4 10h12M4 14h12"/><circle cx="7" cy="6" r="1.6"/><circle cx="13" cy="10" r="1.6"/><circle cx="9" cy="14" r="1.6"/></svg>';
+      manageBtn.addEventListener('click', (e) => { e.preventDefault(); openManager(); });
+    } else {
+      syncBtn = el('button', {
+        id: 'syncToggle', class: 'btn toggle pane-sync-btn', type: 'button', 'aria-pressed': 'true',
+        title: t('syncCompareTitle'), 'aria-label': t('syncCompareTitle')
+      });
+      syncBtn.innerHTML = '<svg viewBox="0 0 20 20" aria-hidden="true"><path d="M4 8a6 6 0 0 1 10.5-3.5M16 12a6 6 0 0 1-10.5 3.5"/><path d="M14.5 2.5v3h-3M5.5 17.5v-3h3"/></svg><span class="pane-sync-label"></span>';
+      syncBtn.addEventListener('click', (e) => { e.preventDefault(); toggleSyncCompare(); });
+    }
+    const nav = el('div', { class: 'pane-nav' }, badge, versionSelect, manageBtn, syncBtn, scenarioSelect, sceneSelect);
     const meta = el('span', { class: 'pane-meta' });
     const close = el('button', { class: 'btn icon-btn pane-close', type: 'button', title: t('closeNotes'), 'aria-label': t('closeNotes'), text: '×' });
     close.addEventListener('click', () => exitSplit());
-    const head = el('div', { class: 'pane-head' }, badge, title, meta, close);
+    const head = el('div', { class: 'pane-head' }, nav, meta, close);
+    // Keep the header from stealing pointer events from the native selects/buttons
+    // while still marking this pane as active on any interaction inside it.
+    head.addEventListener('pointerdown', () => { if (prefsState.split && activePane !== side) setActivePane(side); }, true);
     const stage = el('div', { class: 'pane-stage mode-fit' });
     const canvas = el('div', { class: 'pane-canvas' });
     stage.append(canvas);
     const root = el('section', { class: 'pane', dataset: { pane: side, ready: 'false' } }, head, stage);
     pane.root = root; pane.head = head; pane.stage = stage; pane.canvas = canvas;
-    pane.title = title; pane.meta = meta; pane.closeBtn = close;
+    pane.meta = meta; pane.closeBtn = close;
+    pane.nav = nav; pane.versionSelect = versionSelect; pane.scenarioSelect = scenarioSelect; pane.sceneSelect = sceneSelect;
+    pane.manageBtn = manageBtn; pane.syncBtn = syncBtn;
+    pane.sceneItems = [];
+    // Route control handlers (per pane; sync vs independent handled at apply time).
+    versionSelect.addEventListener('change', () => {
+      if (prefsState.split && activePane !== side) setActivePane(side);
+      switchVersion(side, versionSelect.value);
+    });
+    scenarioSelect.addEventListener('change', () => {
+      applyScenarioChange(scenarioSelect.value, side);
+    });
+    sceneSelect.addEventListener('change', () => {
+      applyPageChange(pane.sceneItems[sceneSelect.selectedIndex], side);
+    });
+    PANE_CTRL[side] = { versionSelect, scenarioSelect, sceneSelect, manageBtn, syncBtn };
     stage.addEventListener('scroll', () => syncView(pane), { passive: true });
     root.addEventListener('pointerdown', () => { if (activePane !== side) setActivePane(side); }, true);
     return pane;
@@ -1757,7 +1788,9 @@
     if (!PANES[side] || activePane === side) return;
     activePane = side;
     for (const p of Object.values(PANES)) p?.root.classList.toggle('pane-focus', p.side === activePane);
-    renderRouteControls();
+    // Per-pane header selects always reflect their own pane, so focusing a pane
+    // never needs to rebuild them (rebuilding mid-pointerdown would disturb an
+    // opening native <select> dropdown). Only the simulator / palette follow focus.
     renderSimulator();
     renderControlsIfOpen();
     refreshCommands();
@@ -1790,6 +1823,7 @@
     clearTimeout(pane.startupTimer);
     pane.frame?.remove();
     pane.frame = null; pane.frameWin = null; pane.ready = false;
+    if (PANE_CTRL[pane.side] && PANE_CTRL[pane.side].versionSelect === pane.versionSelect) PANE_CTRL[pane.side] = null;
   }
 
   function buildSrc(v, scenario) {
@@ -1828,10 +1862,9 @@
     if (!pane || !v) return;
     teardownPane(pane);
     pane.token++;
-    const { scenario, fallback } = resolveScenarioFor(v, opts.scenario ?? null, opts.note || null);
+    const { scenario } = resolveScenarioFor(v, opts.scenario ?? null, opts.note || null);
     pane.version = v.id;
     pane.scenario = scenario;
-    pane.fallbackScenario = fallback && !!opts.scenario;
     pane.ready = false;
     pane.navigation = 0;
     pane.lastRoute = null;
@@ -1861,6 +1894,8 @@
     renderPaneHead(pane);
     applyScaling(pane);
     renderVersionControls();
+    renderPaneScenarioSelect(pane);
+    renderPaneSceneSelect(pane);
     renderSimulator();
     // The pane's version/scenario scope changed: refresh the version-relevant
     // drawer list and the live connectors right away.
@@ -1883,38 +1918,33 @@
 
   function renderPaneHead(pane) {
     const v = lookupVersion(pane.version);
-    if (!v) { pane.title.textContent = ''; pane.meta.replaceChildren(); return; }
-    pane.title.textContent = versionTitle(v);
+    if (!v) { pane.meta.replaceChildren(); return; }
     pane.root.dataset.ready = pane.ready ? 'true' : 'false';
     const vp = activeViewport();
     const viewLabel = vp.width && vp.height ? `${vp.width}×${vp.height}` : t('zoomFit');
     const zoomLabel = vp.width && vp.height ? (prefsState.zoom === 'fit' ? Math.round(pane.scale * 100) + '%' : Math.round((Number(prefsState.zoom) || 1) * 100) + '%') : '';
     const nodes = [];
     if (isApprovedVersion(v.id)) nodes.push(el('span', { class: 'pane-approved-badge', dataset: { approvedVersion: v.id }, title: t('approvedBadge'), text: '✓ ' + t('approvedBadge') }));
-    if (pane.fallbackScenario) nodes.push(el('span', { class: 'chip-badge notice', title: t('perVersionNotice'), text: '⚠ ' + t('perVersionNotice') }));
-    const item = matchRoute(pane.lastState, v);
-    const notice = routeNoticeMatch(v, item, pane.lastState).text;
-    if (notice) nodes.push(el('span', { class: 'chip-badge notice', title: notice, text: notice.slice(0, 44) }));
-    else if (pane.lastState && item && v.notices && typeof v.notices === 'object') {
-      // Pre-alias notice when the demo state carries the canonical (aliased) route.
-      const alias = v.aliases && typeof v.aliases === 'object' ? v.aliases : {};
-      const aliasEntries = Object.entries(alias).filter(([, target]) => typeof target === 'string' && target);
-      for (const [from, to] of aliasEntries) {
-        if (item.section === to && typeof v.notices[item.page + '/' + from] === 'string' && v.notices[item.page + '/' + from]) {
-          const preNotice = v.notices[item.page + '/' + from];
-          nodes.push(el('span', { class: 'chip-badge notice', title: preNotice, text: preNotice.slice(0, 44) }));
-          break;
-        }
-        if (item.page === to && typeof v.notices[from] === 'string' && v.notices[from]) {
-          const preNotice = v.notices[from];
-          nodes.push(el('span', { class: 'chip-badge notice', title: preNotice, text: preNotice.slice(0, 44) }));
-          break;
-        }
-      }
-    }
     if (pane.status === 'error') nodes.push(el('span', { class: 'chip-badge', text: t('missing') }));
     nodes.push(el('span', { class: 'chip-badge', text: [viewLabel, zoomLabel].filter(Boolean).join(' · ') }));
     pane.meta.replaceChildren(...nodes);
+    // Keep the version select's tooltip + status labels fresh.
+    if (pane.versionSelect) pane.versionSelect.title = v ? versionOptionTitle(v) : '';
+    if (pane.versionSelect) pane.versionSelect.setAttribute('aria-label', t(pane.side === 'left' ? 'paneVersionLabel' : 'paneVersionBLabel'));
+    if (pane.scenarioSelect) pane.scenarioSelect.setAttribute('aria-label', t(pane.side === 'left' ? 'paneScenarioLabel' : 'paneScenarioBLabel'));
+    if (pane.sceneSelect) pane.sceneSelect.setAttribute('aria-label', t(pane.side === 'left' ? 'panePageLabel' : 'panePageBLabel'));
+    if (pane.syncBtn) {
+      pane.syncBtn.title = t('syncCompareTitle');
+      pane.syncBtn.setAttribute('aria-label', t('syncCompareTitle'));
+      pane.syncBtn.setAttribute('aria-pressed', String(!!prefsState.sync));
+      const lbl = pane.syncBtn.querySelector('.pane-sync-label');
+      if (lbl) lbl.textContent = t('syncCompareShort');
+    }
+    if (pane.manageBtn) {
+      pane.manageBtn.title = t('manageTitle');
+      pane.manageBtn.setAttribute('aria-label', t('manage'));
+      pane.manageBtn.setAttribute('aria-haspopup', 'dialog');
+    }
   }
 
   function applyScaling(pane) {
@@ -2130,112 +2160,121 @@
     refreshCommands();
   });
 
-  /* ---- version controls ---- */
+  /* ---- version / scenario / page controls (per-pane inline in .pane-head) ---- */
   const availableVersions = () => VERSIONS.filter(isVersionAvailable);
   function fillVersionSelect(select, value) {
+    if (!select) return;
     const options = availableVersions();
     select.replaceChildren(...options.map(v => makeOption(versionOptionTitle(v), v.id)));
     if (options.some(v => v.id === value)) select.value = value;
     else if (options.length) select.value = options[0].id;
+    const picked = options.find(v => v.id === select.value);
+    select.title = picked ? versionOptionTitle(picked) : '';
   }
+  // Each pane shows its OWN version, and only Pane B shows the sync button.
   function renderVersionControls() {
     const options = availableVersions();
     if (!options.length) {
       showUnavailable(t('noVersions'));
-      scenarioSelect.disabled = sceneSelect.disabled = true;
-      versionASelect.disabled = versionBSelect.disabled = true;
       compareToggle.hidden = true;
-      swapBtn.hidden = true; syncToggle.hidden = true; versionBLabel.hidden = true;
+      swapBtn.hidden = true;
+      for (const side of ['left', 'right']) {
+        const pane = PANES[side];
+        if (!pane) { const c = PANE_CTRL[side]; if (c) { c.versionSelect.disabled = true; c.scenarioSelect.disabled = true; c.sceneSelect.disabled = true; } continue; }
+        pane.versionSelect.disabled = true; pane.scenarioSelect.disabled = true; pane.sceneSelect.disabled = true;
+        if (pane.syncBtn) pane.syncBtn.hidden = true;
+      }
       return;
     }
     hideUnavailable();
     compareToggle.hidden = options.length < 2;
     compareToggle.setAttribute('aria-pressed', String(!!prefsState.split));
     swapBtn.hidden = !prefsState.split;
-    syncToggle.hidden = !prefsState.split;
-    versionBLabel.hidden = !prefsState.split;
-    fillVersionSelect(versionASelect, PANES.left?.version || prefsState.leftVersion);
-    if (prefsState.split) fillVersionSelect(versionBSelect, PANES.right?.version || prefsState.rightVersion);
-    versionASelect.disabled = versionBSelect.disabled = false;
-    syncToggle.setAttribute('aria-pressed', String(!!prefsState.sync));
+    const leftPane = PANES.left;
+    if (leftPane) {
+      fillVersionSelect(leftPane.versionSelect, leftPane.version || prefsState.leftVersion);
+      leftPane.versionSelect.disabled = false;
+    }
+    if (prefsState.split && PANES.right) {
+      fillVersionSelect(PANES.right.versionSelect, PANES.right.version || prefsState.rightVersion);
+      PANES.right.versionSelect.disabled = false;
+      if (PANES.right.syncBtn) {
+        PANES.right.syncBtn.hidden = false;
+        PANES.right.syncBtn.setAttribute('aria-pressed', String(!!prefsState.sync));
+      }
+    } else if (PANES.right?.syncBtn) {
+      PANES.right.syncBtn.hidden = true;
+    }
   }
 
   /* ---- scenario / page controls ---- */
+  // Panes currently in view: left, and right when Split Compare is ON.
   function scopePanes() {
-    const list = prefsState.split ? [PANES.left, PANES.right].filter(Boolean) : [PANES.left].filter(Boolean);
-    if (list.length <= 1) return list;
-    const focused = PANES[activePane];
-    if (!prefsState.sync) return [focused || list[0]];
-    if (focused && focused.version && list.every(p => p.version === focused.version)) return [focused];
-    return list;
+    return paneOrder().map(side => PANES[side]).filter(p => p && p.version);
   }
 
-  function renderScenarioSelect() {
-    const scopes = scopePanes().filter(p => p.version);
-    if (!scopes.length || !VERSIONS.length) { scenarioSelect.replaceChildren(); scenarioSelect.disabled = true; return; }
-    let options;
-    if (scopes.length > 1) {
-      const sets = scopes.map(p => scenariosFor(lookupVersion(p.version)) || {});
-      options = {};
-      for (const [key, text] of Object.entries(sets[0])) if (sets.every(s => Object.hasOwn(s, key))) options[key] = text;
-    } else {
-      options = scenariosFor(lookupVersion(scopes[0].version)) || {};
-    }
+  // Populate one pane's scenario <select> from THAT pane's version scenarios.
+  function renderPaneScenarioSelect(pane) {
+    const select = pane?.scenarioSelect;
+    if (!select) return;
+    const v = lookupVersion(pane.version);
+    if (!v) { select.replaceChildren(); select.disabled = true; return; }
+    const options = scenariosFor(v) || {};
     const entries = Object.entries(options);
-    scenarioSelect.replaceChildren(...entries.map(([id, text]) => makeOption(String(text), id)));
-    const current = scopes[0].scenario;
-    if (entries.some(([id]) => id === current)) scenarioSelect.value = current;
-    else if (entries.length) scenarioSelect.value = entries[0][0];
-    scenarioSelect.disabled = !entries.length;
+    select.replaceChildren(...entries.map(([id, text]) => makeOption(String(text), id)));
+    const current = pane.scenario;
+    const picked = entries.find(([id]) => id === current);
+    if (picked) { select.value = current; select.title = String(picked[1]); }
+    else if (entries.length) { select.selectedIndex = 0; select.title = String(entries[0][1]); }
+    select.disabled = !entries.length;
   }
 
-  function renderSceneSelect() {
-    const scopes = scopePanes().filter(p => p.version);
-    if (!scopes.length || !VERSIONS.length) { sceneSelect.replaceChildren(); sceneSelect.disabled = true; return; }
-    let items;
-    if (scopes.length > 1) {
-      const lists = scopes.map(p => versionPages(lookupVersion(p.version)));
-      const sets = lists.map(l => new Set(l.map(routeKey)));
-      items = lists[0].filter(item => sets.every(set => set.has(routeKey(item))));
-    } else {
-      items = versionPages(lookupVersion(scopes[0].version));
-    }
-    sceneSelect.replaceChildren(...items.map((item, i) => {
+  // Populate one pane's page <select> from THAT pane's version catalog, matching its lastState.
+  function renderPaneSceneSelect(pane) {
+    const select = pane?.sceneSelect;
+    if (!select) return;
+    const v = lookupVersion(pane.version);
+    if (!v) { select.replaceChildren(); select.disabled = true; pane.sceneItems = []; return; }
+    const items = versionPages(v);
+    select.replaceChildren(...items.map((item, i) => {
       const opt = makeOption(item.label, String(i));
       opt.dataset.page = item.page;
       if (item.section) opt.dataset.section = item.section;
       return opt;
     }));
-    const v = lookupVersion(scopes[0].version);
-    const item = scopes[0].lastState ? matchRoute(scopes[0].lastState, v) : null;
+    const currentState = pane.lastState || pane.pendingRoute || null;
+    const item = currentState ? matchRoute(currentState, v) : null;
     // versionPages() allocates fresh objects on every call: match by route key.
     const key = item ? routeKey(item) : '';
     const index = key ? items.findIndex(it => routeKey(it) === key) : -1;
-    sceneSelect.selectedIndex = index >= 0 ? index : 0;
-    sceneSelect.disabled = !items.length;
-    // remember the list for change handling
-    sceneSelect.dataset.version = scopes[0].version;
-    sceneItemsState = items;
+    select.selectedIndex = index >= 0 ? index : (items.length ? 0 : -1);
+    select.disabled = !items.length;
+    select.dataset.version = pane.version || '';
+    select.title = index >= 0 ? items[index].label : '';
+    pane.sceneItems = items;
   }
 
+  function renderScenarioSelect() { for (const side of paneOrder()) renderPaneScenarioSelect(PANES[side]); }
+  function renderSceneSelect() { for (const side of paneOrder()) renderPaneSceneSelect(PANES[side]); }
   function renderRouteControls() {
     renderScenarioSelect();
     renderSceneSelect();
   }
 
-  /* ---- global route changes from the top bar ---- */
-  // With Sync OFF only the active pane is targeted; with Sync ON every pane is.
-  function routePanes() {
-    if (prefsState.split && !prefsState.sync) {
-      const focused = PANES[activePane] || PANES.left;
-      return focused ? [focused] : [];
-    }
-    return paneOrder().map(side => PANES[side]).filter(Boolean);
+  /* ---- route changes from the pane headers (and command palette) ---- */
+  // `sourceSide` is the pane whose control the user changed. When Sync is ON a
+  // change applies to both panes; when OFF it applies ONLY to that pane.
+  function routePanesFor(sourceSide) {
+    if (!prefsState.split) return [PANES.left].filter(Boolean);
+    if (prefsState.sync) return [PANES.left, PANES.right].filter(Boolean);
+    const src = (sourceSide && PANES[sourceSide]) || null;
+    return src ? [src] : [];
   }
 
-  function applyScenarioChange(scenarioId) {
+  function applyScenarioChange(scenarioId, sourceSide = null) {
     selectedNote = null;
-    for (const pane of routePanes()) {
+    const targets = routePanesFor(sourceSide);
+    for (const pane of targets) {
       const v = lookupVersion(pane.version);
       if (!v) continue;
       const options = scenariosFor(v) || {};
@@ -2246,10 +2285,11 @@
     renderAll();
   }
 
-  function applyPageChange(item) {
+  function applyPageChange(item, sourceSide = null) {
     if (!item) return;
     selectedNote = null;
-    for (const pane of routePanes()) {
+    const targets = routePanesFor(sourceSide);
+    for (const pane of targets) {
       const v = lookupVersion(pane.version);
       if (!v) continue;
       const resolved = findPage(versionPages(v), item, v);
@@ -2747,8 +2787,15 @@
         pane.pendingRoute = null;
         pane.navigation++;
         if (pending) {
-          pane.lastRoute = JSON.stringify([pending.state?.page, pending.state?.section]);
-          sendToPane(pane, { type: 'locate', state: pending.state || { page: '', section: '' }, anchor: pending.anchor || {}, navigation: pane.navigation });
+          // A pending note normally locates at its own state; when an explicit
+          // route was queued too (e.g. a resolved note whose element moved to
+          // another page), locate the note's anchor on that route instead.
+          const locateState = pendingRoute
+            ? (sanitizeState(pendingRoute) || pending.state || { page: '', section: '' })
+            : (pending.state || { page: '', section: '' });
+          pane.lastState = locateState;
+          pane.lastRoute = JSON.stringify([locateState.page, locateState.section || '']);
+          sendToPane(pane, { type: 'locate', state: locateState, anchor: pending.anchor || {}, navigation: pane.navigation });
         } else if (canvas) {
           sendToPane(pane, { type: 'locate', state: canvas.state || { page: '', section: '' }, anchor: canvas.anchor || {}, navigation: pane.navigation });
         } else if (pendingRoute) {
@@ -2772,27 +2819,8 @@
         const state = sanitizeState(msg.state) || { page: '', section: '' };
         pane.lastState = state;
         pane.lastRoute = JSON.stringify([state.page, state.section || '']);
-        const v = lookupVersion(pane.version);
-        if (!prefsState.split && v) {
-          const items = versionPages(v);
-          const item = matchRoute(state, v);
-          // versionPages() allocates fresh objects on every call: match by route key.
-          const key = item ? routeKey(item) : '';
-          const idx = key ? items.findIndex(it => routeKey(it) === key) : -1;
-          if (idx >= 0) {
-            const selectedItem = sceneItemsState[sceneSelect.selectedIndex];
-            if (!selectedItem || routeKey(selectedItem) !== key) {
-              sceneItemsState = items;
-              sceneSelect.replaceChildren(...items.map((it, i) => {
-                const opt = makeOption(it.label, String(i));
-                opt.dataset.page = it.page;
-                if (it.section) opt.dataset.section = it.section;
-                return opt;
-              }));
-              sceneSelect.selectedIndex = idx;
-            }
-          }
-        }
+        // Keep this pane's page <select> in step with the demo's current route.
+        renderPaneSceneSelect(pane);
         renderPaneHead(pane);
         syncMarkersForPane(pane);
         renderSimulator();
@@ -3030,6 +3058,20 @@
     return '';
   }
 
+  // Location line for a note card: "<scenario · page>" plus the target
+  // element's name ("… · 新建任务"). The element name is trimmed/truncated so a
+  // long button label can't blow up the line, and never duplicated if the
+  // stored `scene` already carries it.
+  function noteLocationText(note) {
+    const base = String(note?.scene || '').trim();
+    let target = String(note?.anchor?.noteLabel || note?.anchor?.textSnippet || note?.anchor?.noteId || '').trim().replace(/\s+/g, ' ');
+    if (target.length > 40) target = target.slice(0, 39).trimEnd() + '…';
+    if (!target) return base;
+    if (!base) return target;
+    if (base === target || base.includes(target)) return base;
+    return `${base} · ${target}`;
+  }
+
   function chipNodes(note) {
     const nodes = [];
     const v = lookupVersion(note.version);
@@ -3040,28 +3082,28 @@
     return nodes;
   }
 
-  function buildContextChips(note) {
-    const chips = [];
-    const rect = note.anchor?.rect;
-    if (rect && (rect.width || rect.height)) chips.push(el('span', { class: 'ctx-chip', title: 'bounding box', text: `▭ ${rect.width}×${rect.height}px` }));
-    const styles = note.anchor?.styles || {};
-    const font = [styles.fontSize, styles.fontWeight].filter(Boolean).join('/');
-    if (font) chips.push(el('span', { class: 'ctx-chip', title: 'font', text: `Aa ${font}` }));
-    if (typeof styles.backgroundColor === 'string' && styles.backgroundColor && styles.backgroundColor !== 'rgba(0, 0, 0, 0)') {
-      const sw = el('span', { class: 'swatch' });
-      sw.style.background = styles.backgroundColor;
-      chips.push(el('span', { class: 'ctx-chip', title: 'background-color' }, sw, el('span', { text: styles.backgroundColor.replace(/\s+/g, '') })));
-    }
-    if (typeof styles.color === 'string' && styles.color && styles.color !== 'rgba(0, 0, 0, 0)') {
-      const sw = el('span', { class: 'swatch' });
-      sw.style.background = styles.color;
-      chips.push(el('span', { class: 'ctx-chip', title: 'color' }, sw, el('span', { text: styles.color.replace(/\s+/g, '') })));
-    }
-    const vp = note.viewport;
-    if (vp?.preset) chips.push(el('span', { class: 'ctx-chip', title: 'viewport preset', text: `🖥 ${vp.preset}` }));
-    const summary = stateSummary(note);
-    if (summary) chips.push(el('span', { class: 'ctx-chip', title: summary, text: summary }));
-    return chips;
+  // A resolved note whose resolving version is available points "forward" to
+  // that version and pairs it with the version just before it (v12 vs v11) —
+  // never back to an older `note.version`. Returns null for the fallback path.
+  function resolvedJumpTarget(note) {
+    if (!note || note.status !== 'resolved') return null;
+    const resId = note.resolution?.resolvedInVersion;
+    if (!resId) return null;
+    const resVer = lookupVersion(resId);
+    if (!resVer || !isVersionAvailable(resVer)) return null;
+    const prevVer = previousVersionOf(resVer.id);
+    return { resVer, prevVer, state: resolvedTargetStateFor(note) };
+  }
+
+  // Is a resolved note's target on a different route than where it was raised?
+  function resolvedMovedPage(note, resVer) {
+    const resState = note?.resolution?.resolvedState;
+    if (!resState || !note?.state) return '';
+    const a = matchRoute(note.state, resVer) || note.state;
+    const b = matchRoute(resState, resVer) || resState;
+    if (!a || !b) return '';
+    if (sameRoute(a, b)) return '';
+    return routeLabelFor(resState, resVer);
   }
 
   function buildResolutionCallout(note, card) {
@@ -3073,13 +3115,54 @@
     head.append(el('span', { class: 'res-by', text: note.resolution.by === 'agent' ? t('byAgent') : t('byUser') }));
     wrap.append(head);
     if (note.resolution.summary) wrap.append(el('div', { class: 'res-summary', text: note.resolution.summary }));
-    if (note.resolution.resolvedInVersion) {
-      const jumpBtn = el('button', { type: 'button', class: 'res-jump', title: t('jump'), text: `${t('resolvedIn')} ${note.resolution.resolvedInVersion}` });
-      jumpBtn.addEventListener('click', (e) => {
-        e.stopPropagation();
-        jumpToVersion(note, note.resolution.resolvedInVersion);
-      });
-      wrap.append(jumpBtn);
+    const resId = note.resolution.resolvedInVersion;
+    if (resId) {
+      const target = resolvedJumpTarget(note);
+      const resVer = lookupVersion(resId);
+      // Static version pill: "解决于 v12".
+      wrap.append(el('div', { class: 'res-ver-row' },
+        el('span', { class: 'res-ver-tag', title: resVer ? versionTitle(resVer) : resId }, `${t('resolvedIn')} `, el('b', { text: resId }))
+      ));
+      const movedLabel = target ? resolvedMovedPage(note, target.resVer) : '';
+      if (movedLabel) {
+        wrap.append(el('div', { class: 'res-moved-row' },
+          el('span', { class: 'res-moved-tag', title: t('resMoved', { v: resId, page: movedLabel }) }, t('resMoved', { v: resId, page: movedLabel }))
+        ));
+      }
+      const actions = el('div', { class: 'res-actions' });
+      if (target && target.prevVer) {
+        const prevId = target.prevVer.id;
+        const viewBtn = el('button', {
+          type: 'button', class: 'res-jump res-prev',
+          dataset: { targetVersion: prevId },
+          title: t('resView', { v: prevId }),
+          text: t('resView', { v: prevId })
+        });
+        viewBtn.addEventListener('click', (e) => {
+          e.stopPropagation();
+          jumpToVersion(note, prevId);
+        });
+        const cmpBtn = el('button', {
+          type: 'button', class: 'res-jump res-compare',
+          dataset: { resVersion: resId, prevVersion: prevId },
+          title: t('resCompare', { a: prevId, b: resId }),
+          text: t('resCompare', { a: prevId, b: resId })
+        });
+        cmpBtn.addEventListener('click', (e) => {
+          e.stopPropagation();
+          compareResolvedNote(note, resId, prevId);
+        });
+        actions.append(viewBtn, cmpBtn);
+      } else {
+        // No previous version (e.g. v1, hidden, or missing): keep a single jump.
+        const jumpBtn = el('button', { type: 'button', class: 'res-jump res-prev', dataset: { targetVersion: resId }, title: t('jump'), text: `${t('resolvedIn')} ${resId}` });
+        jumpBtn.addEventListener('click', (e) => {
+          e.stopPropagation();
+          jumpToVersion(note, resId);
+        });
+        actions.append(jumpBtn);
+      }
+      wrap.append(actions);
     }
     // stop clicks inside the callout from triggering the card jump button
     wrap.addEventListener('click', e => e.stopPropagation());
@@ -3127,15 +3210,18 @@
       top.append(versionBadge);
       top.append(el('span', { class: 'note-time', text: formatTimestamp(note.updatedAt) }));
       card.append(top);
-      if (note.scene) card.append(el('div', { class: 'note-scene', text: note.scene }));
+      const locationText = noteLocationText(note);
+      if (locationText) card.append(el('div', { class: 'note-scene', text: locationText }));
       const jump = el('button', { type: 'button', class: 'note-jump', title: t('jump') });
-      jump.addEventListener('click', () => jumpToNote(note));
+      jump.addEventListener('click', () => {
+        const target = resolvedJumpTarget(note);
+        if (target) jumpToResolvedNote(note, target);
+        else jumpToNote(note);
+      });
       const textNode = el('div', { class: 'note-text', text: note.text });
       jump.append(textNode);
       jump.setAttribute('aria-current', String(note === selectedNote));
       card.append(jump);
-      const chips = buildContextChips(note);
-      if (chips.length) card.append(el('div', { class: 'context-chips' }, ...chips));
       const res = buildResolutionCallout(note, card);
       if (res) card.append(res);
       const actions = el('div', { class: 'note-actions' });
@@ -3238,6 +3324,10 @@
         resolvedAt: nowIso(),
         by: prev.by === 'agent' ? 'agent' : 'user'
       };
+      if (status === 'resolved' && prev.resolvedState && typeof prev.resolvedState === 'object') {
+        const st = sanitizeState(prev.resolvedState);
+        if (st) note.resolution.resolvedState = st;
+      }
     } else if (status === 'open') {
       note.resolution = null;
     }
@@ -3270,6 +3360,91 @@
 
   function paneShowing(pane, versionId) {
     return !!pane && pane.version === versionId && pane.ready;
+  }
+
+  // Load a version into `pane` and locate the given state/anchor there. The
+  // pending note is only handed to the pane when the card's own anchor lives on
+  // this version (prev/result versions reuse the note's anchor coordinates for
+  // locating, without forcing unrelated marker state).
+  function placeNoteInPane(pane, v, { scenario = null, state = null, anchor = null, note = null } = {}) {
+    if (!pane || !v) return false;
+    const hasScenario = scenario && Object.hasOwn(scenariosFor(v) || {}, scenario);
+    const targetState = state || null;
+    const needsLoad = pane.version !== v.id
+      || pane.status !== 'ready'
+      || (hasScenario && pane.scenario !== scenario);
+    if (needsLoad) {
+      loadPane(pane, v, {
+        scenario: hasScenario ? scenario : undefined,
+        route: targetState,
+        note: note || undefined,
+        canvas: (!note && anchor && targetState) ? { state: targetState, anchor } : undefined
+      });
+      return true;
+    }
+    if (targetState && pane.lastState && !sameRoute(pane.lastState, targetState)) {
+      // Same demo/scenario but a different page state: reload onto the right page.
+      loadPane(pane, v, { scenario: pane.scenario, route: targetState, canvas: { state: targetState, anchor: anchor || {} }, note: note || undefined });
+      return true;
+    }
+    if (pane.ready) {
+      locateInPane(pane, targetState || note?.state || pane.lastState, anchor || note?.anchor || {});
+      if (note) pane.pendingNote = note;
+      return true;
+    }
+    if (note) pane.pendingNote = note;
+    pane.pendingCanvas = { state: targetState, anchor: anchor || {} };
+    return true;
+  }
+
+  // Resolved-note card body click: focuses the resolving version (v12) with
+  // its resolved target state; in Split Compare it pairs A=v12 / B=v11.
+  function jumpToResolvedNote(note, target) {
+    const { resVer, prevVer } = target;
+    const resState = resolvedTargetStateFor(note);
+    const scenario = targetScenarioFor(note, resVer);
+    selectedNote = note;
+    if (mediaMobile()) setDrawer(false);
+    if (prefsState.split && PANES.left && PANES.right) {
+      // Split Compare: Pane A = resolving version, Pane B = previous version.
+      placeNoteInPane(PANES.left, resVer, { scenario, state: resState, anchor: note.anchor, note });
+      if (prevVer) {
+        placeNoteInPane(PANES.right, prevVer, { scenario: targetScenarioFor(note, prevVer), state: note.state, anchor: note.anchor, note });
+      }
+      setActivePane('left');
+      renderAll();
+      return;
+    }
+    const left = PANES.left;
+    if (left) placeNoteInPane(left, resVer, { scenario, state: resState, anchor: note.anchor, note });
+    renderAll();
+  }
+
+  // "对比 v11↔v12": enter Split Compare (if needed) and pair A=v12, B=v11.
+  function compareResolvedNote(note, resId, prevId) {
+    const resVer = lookupVersion(resId);
+    const prevVer = lookupVersion(prevId);
+    if (!resVer || !isVersionAvailable(resVer)) { notify(t('toastVersionMissing', { v: resId })); return; }
+    if (!prevVer || !isVersionAvailable(prevVer)) { notify(t('toastVersionMissing', { v: prevId })); return; }
+    selectedNote = note;
+    if (mediaMobile()) setDrawer(false);
+    if (!prefsState.split || !PANES.right) {
+      prefsState.split = true; prefsLoaded.split = true;
+      prefsState.rightVersion = prevVer.id; prefsLoaded.rightVersion = prevVer.id;
+      ensurePaneDom();
+      savePrefs();
+      resizeAll();
+    }
+    const resState = resolvedTargetStateFor(note);
+    placeNoteInPane(PANES.left, resVer, { scenario: targetScenarioFor(note, resVer), state: resState, anchor: note.anchor, note });
+    if (PANES.right) placeNoteInPane(PANES.right, prevVer, { scenario: targetScenarioFor(note, prevVer), state: note.state, anchor: note.anchor, note });
+    prefsState.leftVersion = resVer.id; prefsState.rightVersion = prevVer.id;
+    prefsLoaded.leftVersion = prefsState.leftVersion; prefsLoaded.rightVersion = prefsState.rightVersion;
+    savePrefs();
+    setActivePane('left');
+    renderAll();
+    resizeAll();
+    scheduleConnectors();
   }
 
   function findPaneForVersion(version) {
@@ -3525,12 +3700,20 @@
     else { note.status = 'open'; editorStatusChoice = 'open'; }
     if (note.status === 'resolved' || note.status === 'deferred') {
       const deferred = note.status === 'deferred';
+      const prevRes = note.resolution || {};
+      const nextResolvedIn = deferred ? null : (resolvedInVersion.value || null);
       note.resolution = {
         summary: resolutionSummary.value.trim().slice(0, RES_MAX),
-        resolvedInVersion: deferred ? null : (resolvedInVersion.value || null),
+        resolvedInVersion: nextResolvedIn,
         resolvedAt: nowIso(),
-        by: note.resolution?.by || 'user'
+        by: prevRes.by || 'user'
       };
+      // Preserve a previously recorded resolvedState (e.g. element moved page)
+      // while the resolving version stays the same.
+      if (!deferred && prevRes.resolvedState && prevRes.resolvedInVersion === nextResolvedIn) {
+        const st = sanitizeState(prevRes.resolvedState);
+        if (st) note.resolution.resolvedState = st;
+      }
     } else {
       note.resolution = null;
     }
@@ -3573,7 +3756,10 @@
     const annotateKeywords = 'annotate mode 标注模式';
     const markersKeywords = 'markers pins pins toggle annotations 标记 批注标记 角标 显示 隐藏 toggle pins annotation pins';
     const paletteKeywords = 'palette shortcut 命令面板 快捷键';
-    const scopes = scopePanes().filter(p => p.version);
+    const routeScopeSide = prefsState.split ? (PANES[activePane] ? activePane : 'left') : 'left';
+    const scopes = prefsState.split && !prefsState.sync
+      ? [PANES[routeScopeSide]].filter(Boolean)
+      : scopePanes();
     const scopeVersion = scopes.length === 1 ? scopes[0].version : null;
 
     // Versions
@@ -3597,15 +3783,15 @@
     }
     add(t('groupVersions'), 'manage.open', t('manage'), () => openManager(), { kind: 'dialog' });
 
-    // Route
-    const scopeV = scopeVersion ? lookupVersion(scopeVersion) : lookupVersion(PANES.left?.version);
+    // Route (scoped to the active pane's version; command palette applies to the active pane's scope)
+    const scopeV = lookupVersion(scopeVersion || PANES[routeScopeSide]?.version || PANES.left?.version);
     const scenarioOptions = scenariosFor(scopeV) || {};
     for (const id of Object.keys(scenarioOptions)) {
       const active = scopes.every(p => p.scenario === id);
-      add(t('groupRoute'), 'scenario.' + id, `${t('scenario')} · ${scenarioOptions[id]}`, () => applyScenarioChange(id), { kind: 'scenario', checked: active });
+      add(t('groupRoute'), 'scenario.' + id, `${t('scenario')} · ${scenarioOptions[id]}`, () => applyScenarioChange(id, routeScopeSide), { kind: 'scenario', checked: active });
     }
     for (const item of versionPages(scopeV)) {
-      add(t('groupRoute'), 'page.' + routeKey(item), `${t('page')} · ${item.label}`, () => applyPageChange(item), { kind: 'page' });
+      add(t('groupRoute'), 'page.' + routeKey(item), `${t('page')} · ${item.label}`, () => applyPageChange(item, routeScopeSide), { kind: 'page' });
     }
 
     // View
@@ -3886,31 +4072,44 @@
     prefsLoaded.rightVersion = prefsState.rightVersion;
     savePrefs();
     loadPane(pane, v, { scenario: pane.scenario || session.lastScenario || undefined, route: pane.lastState || null });
+    renderAll();
     refreshCommands();
   }
   function swapVersions() {
     if (!prefsState.split || !PANES.left || !PANES.right) return;
-    const lv = lookupVersion(PANES.right.version);
-    const rv = lookupVersion(PANES.left.version);
+    const lvId = PANES.right.version;
+    const rvId = PANES.left.version;
+    const lv = lookupVersion(lvId);
+    const rv = lookupVersion(rvId);
     const ls = PANES.left.scenario, rs = PANES.right.scenario;
-    // Cross the scenarios: Pane A (left) takes right's scenario and Pane B takes left's.
-    if (lv) loadPane(PANES.left, lv, { scenario: rs });
-    if (rv) loadPane(PANES.right, rv, { scenario: ls });
+    const lState = PANES.left.lastState || null;
+    const rState = PANES.right.lastState || null;
+    // Cross the scenarios/routes: Pane A (left) takes right's version/scenario/route
+    // and Pane B takes left's. Version/manager stay in Pane A; sync stays in Pane B.
+    if (lv) loadPane(PANES.left, lv, { scenario: rs || undefined, route: rState });
+    if (rv) loadPane(PANES.right, rv, { scenario: ls || undefined, route: lState });
     if (PANES.left?.version) prefsState.leftVersion = PANES.left.version;
     if (PANES.right?.version) prefsState.rightVersion = PANES.right.version;
     prefsLoaded.leftVersion = prefsState.leftVersion;
     prefsLoaded.rightVersion = prefsState.rightVersion;
     savePrefs();
     renderAll();
+    resizeAll();
     scheduleConnectors();
   }
   function enterSplit() {
-    const options = availableVersions();
-    if (options.length < 2 || prefsState.split) return;
+    const avail = availableVersions();
+    if (avail.length < 2 || prefsState.split) return;
     const leftState = PANES.left?.lastState || null;
     prefsState.split = true; prefsLoaded.split = true; savePrefs();
     const current = PANES.left?.version;
-    const other = options.find(v => v.id === CONFIG.defaultCompareVersion && v.id !== current) || options.find(v => v.id !== current);
+    const latest = avail[avail.length - 1]?.id;
+    // Smart default pairing: on the latest version pair with its predecessor
+    // (v12 -> v11, v3 -> v2); on an older/historical version compare against latest.
+    let other = null;
+    if (current === latest) other = previousVersionOf(latest);
+    else if (current && lookupVersion(latest) && isVersionAvailable(lookupVersion(latest))) other = lookupVersion(latest);
+    if (!other || other.id === current) other = avail.find(v => v.id !== current) || null;
     prefsState.rightVersion = other?.id || current;
     ensurePaneDom();
     if (other) loadPane(PANES.right, other, { scenario: PANES.left?.scenario || undefined, route: leftState });
@@ -3938,7 +4137,10 @@
   }
   function toggleSyncCompare() {
     prefsState.sync = !prefsState.sync; prefsLoaded.sync = prefsState.sync; savePrefs();
-    syncToggle.setAttribute('aria-pressed', String(prefsState.sync));
+    for (const side of ['left', 'right']) {
+      const btn = PANES[side]?.syncBtn;
+      if (btn) btn.setAttribute('aria-pressed', String(prefsState.sync));
+    }
     renderRouteControls();
     refreshCommands();
   }
@@ -4282,47 +4484,54 @@
       if (c.right <= threadRect.left + 1 || c.left >= threadRect.right - 1) continue;
       const x2 = c.left + 1;
       const y2 = clamp(c.top + Math.min(22, c.height / 2), threadRect.top + 8, threadRect.bottom - 8);
-      // Find the pane with a visible demo element for this note (prefer right pane).
-      let vis = null;
-      for (const side of order.slice().reverse()) {
+      // Collect EVERY active pane with a visible demo element for this note
+      // (both panes in Split Compare -> dual curves converging on one card).
+      const matches = [];
+      for (const side of order) {
         const pane = PANES[side];
         const entry = pane?.markerLayout?.get(card.id);
         if (!entry || entry.inView !== true || !entry.rect) continue;
         const mapped = mapVisibleRectToWindow(pane, entry.rect);
         if (!mapped) continue;
-        vis = mapped;
-        break;
+        if (x2 <= mapped.right + 6) continue;
+        matches.push({ side, vis: mapped, x1: mapped.right, y1: (mapped.top + mapped.bottom) / 2 });
       }
-      if (!vis) continue;
-      const x1 = vis.right;
-      const y1 = (vis.top + vis.bottom) / 2;
-      if (x2 <= x1 + 6) continue;
-      // Elegant Cubic Bezier S-curve.
-      const ctrl = Math.max(40, Math.min(220, (x2 - x1) * 0.44));
-      const d = `M ${x1.toFixed(1)} ${y1.toFixed(1)} C ${(x1 + ctrl).toFixed(1)} ${y1.toFixed(1)}, ${(x2 - ctrl).toFixed(1)} ${y2.toFixed(1)}, ${x2.toFixed(1)} ${y2.toFixed(1)}`;
+      if (!matches.length) continue;
       const g = document.createElementNS(ns, 'g');
       g.setAttribute('class', 'connector-group');
       g.setAttribute('data-note-id', card.id);
       g.setAttribute('data-status', card.status);
+      g.setAttribute('data-dual', String(matches.length > 1));
       const active = !!activeId && activeId === card.id;
       const dimmed = !!activeId && !active;
       g.setAttribute('data-active', String(active));
       g.setAttribute('data-dimmed', String(dimmed));
-      const path = document.createElementNS(ns, 'path');
-      path.setAttribute('class', 'connector-path');
-      path.setAttribute('d', d);
-      g.append(path);
-      const dot1 = document.createElementNS(ns, 'circle');
-      dot1.setAttribute('class', 'connector-dot');
-      dot1.setAttribute('cx', x1.toFixed(1));
-      dot1.setAttribute('cy', y1.toFixed(1));
-      dot1.setAttribute('r', '3');
       const dot2 = document.createElementNS(ns, 'circle');
-      dot2.setAttribute('class', 'connector-dot');
+      dot2.setAttribute('class', 'connector-dot connector-dot-card');
       dot2.setAttribute('cx', x2.toFixed(1));
       dot2.setAttribute('cy', y2.toFixed(1));
       dot2.setAttribute('r', '3');
-      g.append(dot1, dot2);
+      const dots = [];
+      for (const m of matches) {
+        const { x1, y1, side } = m;
+        // Elegant Cubic Bezier S-curve.
+        const ctrl = Math.max(40, Math.min(220, (x2 - x1) * 0.44));
+        const d = `M ${x1.toFixed(1)} ${y1.toFixed(1)} C ${(x1 + ctrl).toFixed(1)} ${y1.toFixed(1)}, ${(x2 - ctrl).toFixed(1)} ${y2.toFixed(1)}, ${x2.toFixed(1)} ${y2.toFixed(1)}`;
+        const path = document.createElementNS(ns, 'path');
+        path.setAttribute('class', 'connector-path');
+        path.setAttribute('data-pane-side', side);
+        path.setAttribute('d', d);
+        const dot1 = document.createElementNS(ns, 'circle');
+        dot1.setAttribute('class', 'connector-dot');
+        dot1.setAttribute('data-pane-side', side);
+        dot1.setAttribute('cx', x1.toFixed(1));
+        dot1.setAttribute('cy', y1.toFixed(1));
+        dot1.setAttribute('r', '3');
+        g.append(path);
+        dots.push(dot1);
+      }
+      g.append(dot2);
+      for (const dot of dots) g.append(dot);
       frag.append(g);
     }
     connectorLayer.replaceChildren(frag);
@@ -4334,15 +4543,9 @@
   function wireTopbar() {
     compareToggle.addEventListener('click', () => { if (prefsState.split) exitSplit(); else enterSplit(); });
     swapBtn.addEventListener('click', swapVersions);
-    syncToggle.addEventListener('click', toggleSyncCompare);
-    versionASelect.addEventListener('change', () => switchVersion('left', versionASelect.value));
-    versionBSelect.addEventListener('change', () => switchVersion('right', versionBSelect.value));
-    scenarioSelect.addEventListener('change', () => applyScenarioChange(scenarioSelect.value));
-    sceneSelect.addEventListener('change', () => {
-      const items = sceneItemsState || [];
-      applyPageChange(items[sceneSelect.selectedIndex]);
-    });
-    manageBtn.addEventListener('click', () => openManager());
+    // Version / scenario / page / manage / sync controls are created per pane
+    // inside makePane() and wired there (PANE_CTRL). Only topbar-level controls
+    // are wired here.
     annotateToggle.addEventListener('click', () => setAnnotateMode(!prefsState.annotateMode));
     if (triggerSelect) triggerSelect.addEventListener('change', () => setTrigger(triggerSelect.value));
     if (markersToggle) markersToggle.addEventListener('click', () => setMarkersVisible(!prefsState.showMarkers));
@@ -4455,6 +4658,8 @@
       seg.textContent = s === 'resolved' ? t('statusResolved') : s === 'deferred' ? t('statusDeferred') : t('statusOpen');
     }
     renderVersionControls();
+    renderRouteControls();
+    renderPaneHeads();
     fillViewportSelect();
     $('#notesToggle').title = t('notesToggleTitle');
     annotateToggle.setAttribute('aria-pressed', String(!!prefsState.annotateMode));

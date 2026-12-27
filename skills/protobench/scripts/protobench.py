@@ -53,7 +53,7 @@ from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 from pathlib import Path
 from typing import Any, Dict, List, Optional, Sequence, Tuple
 
-__version__ = "1.0.0"
+__version__ = "1.1.0"
 
 # ---------------------------------------------------------------------------
 # Shared contracts
@@ -971,6 +971,15 @@ def _normalize_note(entry: Any, ordinal: int) -> Optional[Dict[str, Any]]:
         text = entry.get("comment")
     resolution = entry.get("resolution") if isinstance(entry.get("resolution"), dict) else None
     if resolution is not None:
+        resolved_state: Optional[Dict[str, Any]] = None
+        raw_state = resolution.get("resolvedState")
+        if isinstance(raw_state, dict):
+            state_page = _clean_str(raw_state.get("page")).strip()
+            if state_page:
+                resolved_state = {"page": state_page}
+                state_section = _clean_str(raw_state.get("section")).strip()
+                if state_section:
+                    resolved_state["section"] = state_section
         res_out = {
             "summary": _clean_str(resolution.get("summary")),
             "resolvedInVersion": resolution.get("resolvedInVersion")
@@ -979,6 +988,8 @@ def _normalize_note(entry: Any, ordinal: int) -> Optional[Dict[str, Any]]:
             "resolvedAt": _clean_str(resolution.get("resolvedAt")) or _utc_now_ms(),
             "by": resolution.get("by") if resolution.get("by") in ("agent", "user") else "user",
         }
+        if resolved_state is not None:
+            res_out["resolvedState"] = resolved_state
         resolution = res_out
 
     status = entry.get("status")
@@ -1107,7 +1118,7 @@ class WorkbenchHTTPServer(ThreadingHTTPServer):
     """Local HTTP workbench server (identical semantics to assets/shell/serve.py).
 
     Endpoints:
-        GET  /api/health    -> {"ok": true, "tool": "protobench", "version": "1.0.0"}
+        GET  /api/health    -> {"ok": true, "tool": "protobench", "version": "1.1.0"}
         GET  /api/feedback  -> {"mode": "server", "file": "feedback.json",
                                 "mtimeMs": int, "data": <v2 feedback>}
         POST /api/feedback  -> {"ok": true, "count": int, "mtimeMs": int, "updatedAt": iso}
@@ -2205,21 +2216,52 @@ def cmd_resolve(args: argparse.Namespace) -> int:
 
     status = args.status
     summary = args.summary
+    resolved_route = getattr(args, "resolved_route", None)
     if status in ("resolved", "deferred") and (summary is None or not str(summary).strip()):
         raise SystemExit(
             f"error: --summary is required (non-empty) when setting --status {status}."
         )
+    if status == "deferred" and resolved_route is not None:
+        raise SystemExit("error: --resolved-route is only valid with --status resolved.")
+    if status == "open" and resolved_route is not None:
+        raise SystemExit("error: --resolved-route is only valid with --status resolved.")
+
+    def _parse_resolved_route(raw: Optional[str]) -> Dict[str, str]:
+        route = (raw or "").strip()
+        if route.endswith("/"):
+            route = route[:-1]
+        page, sep, section = route.partition("/")
+        page = page.strip()
+        section = section.strip() if sep else ""
+        if not page or (sep and not section) or "/" in section:
+            raise SystemExit(
+                f"error: invalid --resolved-route '{raw}'. Use <page> or <page>/<section>."
+            )
+        out: Dict[str, str] = {"page": page}
+        if section:
+            out["section"] = section
+        return out
+
+    parsed_route: Optional[Dict[str, str]] = None
+    if resolved_route is not None:
+        parsed_route = _parse_resolved_route(resolved_route)
 
     now = _utc_now_ms()
     match["status"] = status
     match["updatedAt"] = now
+    existing_resolution = match.get("resolution") if isinstance(match.get("resolution"), dict) else {}
     if status in ("resolved", "deferred"):
-        match["resolution"] = {
+        new_resolution: Dict[str, Any] = {
             "summary": str(summary).strip(),
             "resolvedInVersion": args.in_version if args.in_version else None,
             "resolvedAt": now,
             "by": args.by or "agent",
         }
+        if parsed_route is not None:
+            new_resolution["resolvedState"] = parsed_route
+        elif status == "resolved" and isinstance(existing_resolution.get("resolvedState"), dict):
+            new_resolution["resolvedState"] = existing_resolution["resolvedState"]
+        match["resolution"] = new_resolution
     elif status == "open":
         if summary is not None:
             # Reopen with an explanatory summary: keep a resolution record.
@@ -2236,6 +2278,12 @@ def cmd_resolve(args: argparse.Namespace) -> int:
     res = match.get("resolution")
     if isinstance(res, dict) and res:
         print(f"  resolution: {res.get('summary')}  (inVersion={res.get('resolvedInVersion')}, by={res.get('by')})")
+        state = res.get("resolvedState")
+        if isinstance(state, dict) and state.get("page"):
+            route = str(state.get("page"))
+            if state.get("section"):
+                route += f"/{state['section']}"
+            print(f"  resolvedRoute: {route}")
     print(f"  saved: {feedback_path(target)}")
     return 0
 
@@ -2427,6 +2475,12 @@ def render_feedback_markdown(
             lines.append(f"- **Resolved in version:** {res.get('resolvedInVersion') or '(not tied to a version)'}")
             lines.append(f"- **Resolved at:** {res.get('resolvedAt') or '(unknown)'}")
             lines.append(f"- **By:** {by}")
+            resolved_state = res.get("resolvedState")
+            if isinstance(resolved_state, dict) and resolved_state.get("page"):
+                route = str(resolved_state.get("page"))
+                if resolved_state.get("section"):
+                    route += f"/{resolved_state['section']}"
+                lines.append(f"- **Resolved route:** `{_md_escape(route)}` (moved to `{route}`)")
             lines.append("")
 
     return "\n".join(lines).rstrip() + "\n"
@@ -2488,6 +2542,7 @@ def _handoff_note_ref(note: Dict[str, Any]) -> Dict[str, Any]:
     """Compact, stable projection of a feedback note for handoff output."""
     anchor = note.get("anchor") if isinstance(note.get("anchor"), dict) else {}
     res = note.get("resolution") if isinstance(note.get("resolution"), dict) else {}
+    resolved_state = res.get("resolvedState") if isinstance(res.get("resolvedState"), dict) else None
     return {
         "id": str(note.get("id") or ""),
         "status": str(note.get("status") or "open"),
@@ -2500,6 +2555,7 @@ def _handoff_note_ref(note: Dict[str, Any]) -> Dict[str, Any]:
             "summary": _handoff_oneline(res.get("summary")),
             "resolvedInVersion": res.get("resolvedInVersion"),
             "by": res.get("by"),
+            **({"resolvedState": resolved_state} if resolved_state else {}),
         } if res else None,
     }
 
@@ -2570,6 +2626,12 @@ def render_handoff_md(packet: Dict[str, Any], workbench_arg: Any) -> str:
         lines.append(f"- **Resolution version:** `{res.get('resolvedInVersion') or 'n/a'}`")
         lines.append(f"- **Author:** {res.get('by') or 'unknown'}")
         lines.append(f"- **Agent resolution:** {res.get('summary') or '(no summary)'}")
+        resolved_state = res.get("resolvedState")
+        if isinstance(resolved_state, dict) and resolved_state.get("page"):
+            route = str(resolved_state.get("page"))
+            if resolved_state.get("section"):
+                route += f"/{resolved_state['section']}"
+            lines.append(f"- **Resolved route:** `{_md_escape(route)}`")
         lines.append("")
 
     lines.append("## Deferred Backlog (`deferred`)")
@@ -5133,6 +5195,7 @@ def build_parser() -> argparse.ArgumentParser:
     p_res.add_argument("--status", required=True, choices=["resolved", "deferred", "open"], help="New status")
     p_res.add_argument("--summary", default=None, help="Resolution summary (required for resolved/deferred)")
     p_res.add_argument("--in-version", dest="in_version", default=None, help="Version the fix landed in (e.g. v2)")
+    p_res.add_argument("--resolved-route", dest="resolved_route", default=None, help="Destination page[/section] for a resolved note (e.g. settings/general)")
     p_res.add_argument("--by", default="agent", choices=["agent", "user"], help="Who resolved/deferred it (default: agent)")
     p_res.set_defaults(func=cmd_resolve)
 

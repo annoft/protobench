@@ -802,6 +802,125 @@ class NotesResolveExportTests(unittest.TestCase):
         self.assertIn("note-a", out)
         self.assertNotIn("note-b", out)
 
+    # -- optional --resolved-route (resolution.resolvedState) ----------------
+    def _note(self, note_id):
+        return next(n for n in read_feedback(self.fb_path)["notes"] if n["id"] == note_id)
+
+    def test_resolve_resolved_route_page_and_section_persists_and_exports(self):
+        # page/section form persists as resolution.resolvedState {page, section}
+        code, out, err = run_cli(
+            "resolve", self.target, "note-a", "--status", "resolved",
+            "--summary", "移至设置页的常规区", "--in-version", "v2", "--resolved-route", "settings/general",
+        )
+        self.assertEqual(code, 0, out + err)
+        self.assertIn("resolvedRoute: settings/general", out)
+        a = self._note("note-a")
+        self.assertEqual(a["status"], "resolved")
+        self.assertEqual(a["resolution"]["resolvedState"], {"page": "settings", "section": "general"})
+        self.assertEqual(a["resolution"]["resolvedInVersion"], "v2")
+        self.assertEqual(a["resolution"]["by"], "agent")
+        # export-md renders the resolved route (Markdown stdout, no file written)
+        code, md, err = run_cli("export-md", self.target)
+        self.assertEqual(code, 0, err)
+        self.assertIn("Resolved route", md)
+        self.assertIn("settings/general", md)
+        self.assertFalse((self.target / "feedback.md").exists())
+        # handoff Markdown + --json carry the same resolvedState
+        code, ho_md, err = run_cli("handoff", self.target, "--approved", "v1")
+        self.assertEqual(code, 0, err)
+        self.assertIn("- **Resolved route:** `settings/general`", ho_md)
+        code, ho_json, err = run_cli("handoff", self.target, "--approved", "v1", "--json")
+        self.assertEqual(code, 0, err)
+        packet = json.loads(ho_json)
+        ref = next(n for n in packet["resolved"] if n["id"] == "note-a")
+        self.assertEqual(ref["resolution"]["resolvedState"], {"page": "settings", "section": "general"})
+
+        # bare <page> form persists {page} with no section key
+        code, out, err = run_cli(
+            "resolve", self.target, "note-a", "--status", "resolved",
+            "--summary", "仅页面级", "--in-version", "v2", "--resolved-route", "board",
+        )
+        self.assertEqual(code, 0, out + err)
+        a = self._note("note-a")
+        self.assertEqual(a["resolution"]["resolvedState"], {"page": "board"})
+        code, md2, err = run_cli("export-md", self.target)
+        self.assertEqual(code, 0, err)
+        self.assertIn("`board`", md2)
+
+    def test_resolve_resolved_route_preserved_on_re_resolve_and_cleared_on_reopen(self):
+        code, _, err = run_cli(
+            "resolve", self.target, "note-a", "--status", "resolved",
+            "--summary", "一次解决", "--in-version", "v2", "--resolved-route", "settings/shortcuts",
+        )
+        self.assertEqual(code, 0, err)
+        self.assertEqual(self._note("note-a")["resolution"]["resolvedState"],
+                         {"page": "settings", "section": "shortcuts"})
+        # resolving again WITHOUT --resolved-route keeps the recorded resolvedState
+        code, _, err = run_cli(
+            "resolve", self.target, "note-a", "--status", "resolved",
+            "--summary", "补充说明", "--in-version", "v2",
+        )
+        self.assertEqual(code, 0, err)
+        a = self._note("note-a")
+        self.assertEqual(a["resolution"]["summary"], "补充说明")
+        self.assertEqual(a["resolution"]["resolvedState"], {"page": "settings", "section": "shortcuts"})
+        # reopening clears the resolution (and its resolvedState)
+        code, _, err = run_cli("resolve", self.target, "note-a", "--status", "open")
+        self.assertEqual(code, 0, err)
+        a = self._note("note-a")
+        self.assertEqual(a["status"], "open")
+        self.assertIsNone(a["resolution"])
+        # and a later plain resolve starts clean again (no stale resolvedState)
+        code, _, err = run_cli(
+            "resolve", self.target, "note-a", "--status", "resolved",
+            "--summary", "重新解决", "--in-version", "v2",
+        )
+        self.assertEqual(code, 0, err)
+        a = self._note("note-a")
+        self.assertNotIn("resolvedState", a["resolution"])
+
+    def test_resolve_resolved_route_rejects_malformed_and_wrong_status(self):
+        before = self.fb_path.read_text(encoding="utf-8")
+        bad_routes = ["", "   ", "/", "/general", "settings/", "settings/general/extra", "  /  "]
+        for bad in bad_routes:
+            with self.subTest(route=bad):
+                code, out, err = run_cli(
+                    "resolve", self.target, "note-a", "--status", "resolved",
+                    "--summary", "x", "--resolved-route", bad,
+                )
+                if bad.strip() == "settings/":
+                    # A single trailing slash on a bare page is tolerated as the page-level route.
+                    self.assertEqual(code, 0, out + err)
+                    self.assertEqual(self._note("note-a")["resolution"]["resolvedState"], {"page": "settings"})
+                    # restore the fixture for the remaining sub-cases
+                    self.fb_path.write_text(before, encoding="utf-8")
+                    continue
+                self.assertNotEqual(code, 0, f"malformed --resolved-route {bad!r} must be rejected")
+                self.assertIn("resolved-route", (out + err).lower())
+                self.assertEqual(self.fb_path.read_text(encoding="utf-8"), before,
+                                 f"rejected route {bad!r} must not touch feedback.json")
+        # --resolved-route is only valid with --status resolved
+        code, out, err = run_cli(
+            "resolve", self.target, "note-a", "--status", "deferred",
+            "--summary", "暂缓", "--resolved-route", "settings/general",
+        )
+        self.assertNotEqual(code, 0, "deferred must reject --resolved-route")
+        self.assertIn("resolved", (out + err).lower())
+        code, out, err = run_cli(
+            "resolve", self.target, "note-b", "--status", "open", "--resolved-route", "settings/general",
+        )
+        self.assertNotEqual(code, 0, "open must reject --resolved-route")
+        self.assertEqual(self.fb_path.read_text(encoding="utf-8"), before,
+                         "rejected status/route combinations must not touch feedback.json")
+        # trailing slash on a bare page is tolerated (<page>/ -> {page})
+        code, out, err = run_cli(
+            "resolve", self.target, "note-b", "--status", "resolved",
+            "--summary", "页面级", "--in-version", "v2", "--resolved-route", "board/",
+        )
+        self.assertEqual(code, 0, out + err)
+        b = self._note("note-b")
+        self.assertEqual(b["resolution"]["resolvedState"], {"page": "board"})
+
 
 # ---------------------------------------------------------------------------
 # 6. serve HTTP API

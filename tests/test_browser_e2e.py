@@ -108,7 +108,7 @@ JS_TOP_STATE_SRC = r"""
   return {
     ready: !!(pane && pane.dataset.ready === 'true' && win && win.ProtobenchDemo),
     versionA: document.querySelector('#versionA') ? document.querySelector('#versionA').value : null,
-    scenario: document.querySelector('#scenario') ? document.querySelector('#scenario').value : null,
+    scenario: document.querySelector('#scenarioA') ? document.querySelector('#scenarioA').value : null,
     demo,
     count: document.querySelector('#count') ? document.querySelector('#count').textContent : null,
     drawerHidden: document.querySelector('#drawer') ? document.querySelector('#drawer').hidden : null,
@@ -158,6 +158,10 @@ JS_TOP_STATE_SRC = r"""
     rightVersion: (() => {
       const p = document.querySelector('#panes .pane[data-pane="right"]');
       return p ? (document.querySelector('#versionB') ? document.querySelector('#versionB').value : null) : null;
+    })(),
+    rightScenario: (() => {
+      const p = document.querySelector('#panes .pane[data-pane="right"]');
+      return p ? (document.querySelector('#scenarioB') ? document.querySelector('#scenarioB').value : null) : null;
     })(),
     rightDemo: (() => {
       const p = document.querySelector('#panes .pane[data-pane="right"]');
@@ -451,7 +455,7 @@ class BrowserE2E(unittest.TestCase):
         # Switch to v3 and scenario normal explicitly.
         self._select_option("versionA", "v3")
         self.wait_for("(() => { const s = " + JS_TOP + "; return s.ready && s.versionA === 'v3' ? s : null; })()")
-        self._select_option("scenario", "normal")
+        self._select_option("scenarioA", "normal")
         self.wait_for("(() => { const s = " + JS_TOP + "; return s.scenario === 'normal' && s.ready ? s : null; })()")
 
         st = self.js(JS_TOP)
@@ -498,7 +502,7 @@ class BrowserE2E(unittest.TestCase):
     def test_02_keyboard_passthrough(self):
         self._select_option("versionA", "v3")
         self.wait_for("(() => { const s = " + JS_TOP + "; return s.ready && s.versionA === 'v3'; })()")
-        self._select_option("scenario", "normal")
+        self._select_option("scenarioA", "normal")
         self.wait_for("(() => { const s = " + JS_TOP + "; return s.scenario === 'normal' && s.ready; })()")
         # focus Demo iframe
         self.js("(() => { const f = document.querySelector('#panes .pane[data-pane=\"left\"] iframe'); f.focus(); return true; })()")
@@ -558,7 +562,7 @@ class BrowserE2E(unittest.TestCase):
     def test_03_shift_click_annotation_and_ssot(self):
         self._select_option("versionA", "v3")
         self.wait_for("(() => { const s = " + JS_TOP + "; return s.ready && s.versionA === 'v3'; })()")
-        self._select_option("scenario", "normal")
+        self._select_option("scenarioA", "normal")
         self.wait_for("(() => { const s = " + JS_TOP + "; return s.scenario === 'normal' && s.ready; })()")
 
         # Shift+Click btn-new-task inside iframe
@@ -638,7 +642,7 @@ class BrowserE2E(unittest.TestCase):
     def test_04_annotate_mode_and_modifier_switcher(self):
         self._select_option("versionA", "v3")
         self.wait_for("(() => { const s = " + JS_TOP + "; return s.ready && s.versionA === 'v3'; })()")
-        self._select_option("scenario", "normal")
+        self._select_option("scenarioA", "normal")
         self.wait_for("(() => { const s = " + JS_TOP + "; return s.scenario === 'normal' && s.ready; })()")
 
         # 1) Toggle annotate mode on via top-bar button
@@ -664,7 +668,7 @@ class BrowserE2E(unittest.TestCase):
         self._reload_fresh()
         self._select_option("versionA", "v3")
         self.wait_for("(() => { const s = " + JS_TOP + "; return s.ready && s.versionA === 'v3'; })()")
-        self._select_option("scenario", "normal")
+        self._select_option("scenarioA", "normal")
         self.wait_for("(() => { const s = " + JS_TOP + "; return s.scenario === 'normal' && s.ready; })()")
 
         # 4) Set trigger modifier to Alt from command palette. The default locale
@@ -703,7 +707,7 @@ class BrowserE2E(unittest.TestCase):
     def test_05_note_jump_back_and_highlight(self):
         self._select_option("versionA", "v3")
         self.wait_for("(() => { const s = " + JS_TOP + "; return s.ready && s.versionA === 'v3'; })()")
-        self._select_option("scenario", "normal")
+        self._select_option("scenarioA", "normal")
         self.wait_for("(() => { const s = " + JS_TOP + "; return s.scenario === 'normal' && s.ready; })()")
 
         # Open Notes drawer
@@ -828,7 +832,7 @@ class BrowserE2E(unittest.TestCase):
         self._reload_fresh()
         self._select_option("versionA", "v3")
         self.wait_for("(() => { const s = " + JS_TOP + "; return s.ready && s.versionA === 'v3'; })()")
-        self._select_option("scenario", "normal")
+        self._select_option("scenarioA", "normal")
         self.wait_for("(() => { const s = " + JS_TOP + "; return s.scenario === 'normal' && s.ready; })()")
 
         # Activate Split Compare
@@ -841,7 +845,7 @@ class BrowserE2E(unittest.TestCase):
         self.assertEqual(st["leftPaneCount"], 2)
 
         # Switch scenario to crowded -> BOTH panes reload to crowded
-        self._select_option("scenario", "crowded")
+        self._select_option("scenarioA", "crowded")
         self.wait_for("(() => { const s = " + JS_TOP + "; return s.scenario === 'crowded' && s.ready && s.rightReady && s.demo && s.rightDemo && s.demo.filter !== undefined; })()", timeout=15)
         # Both panes' iframe src must carry scenario=crowded
         srcs = self.js("(() => Array.from(document.querySelectorAll('#panes .pane iframe')).map(f => f.src))()")
@@ -850,16 +854,16 @@ class BrowserE2E(unittest.TestCase):
             self.assertIn("scenario=crowded", s, srcs)
 
         # Switch page to board -> BOTH panes go(board, release)
-        self.js("(() => { const s = document.querySelector('#scene'); const items = window.__pbSceneItems; return true; })()")
+        self.js("(() => { const s = document.querySelector('#sceneA'); const items = window.__pbSceneItems; return true; })()")
         # pick the scene option for page=board section=release (locale-independent)
-        self.js("(() => { const sel = document.querySelector('#scene'); const opt = Array.from(sel.options).find(o => o.dataset.page === 'board' && o.dataset.section === 'release'); if (!opt) return false; sel.value = opt.value; sel.dispatchEvent(new Event('change', { bubbles: true })); return true; })()")
+        self.js("(() => { const sel = document.querySelector('#sceneA'); const opt = Array.from(sel.options).find(o => o.dataset.page === 'board' && o.dataset.section === 'release'); if (!opt) return false; sel.value = opt.value; sel.dispatchEvent(new Event('change', { bubbles: true })); return true; })()")
         self.wait_for("(() => { const s = " + JS_TOP + "; return s.ready && s.rightReady && s.demo && s.rightDemo && s.demo.page === 'board' && s.rightDemo.page === 'board' ? s : null; })()", timeout=8)
         st = self.js(JS_TOP)
         self.assertEqual(st["demo"]["section"], "release")
         self.assertEqual(st["rightDemo"]["section"], "release")
 
         # Back to inbox/all in both panes for the annotation checks
-        self.js("(() => { const sel = document.querySelector('#scene'); const opt = Array.from(sel.options).find(o => o.dataset.page === 'inbox'); sel.value = opt.value; sel.dispatchEvent(new Event('change', { bubbles: true })); return true; })()")
+        self.js("(() => { const sel = document.querySelector('#sceneA'); const opt = Array.from(sel.options).find(o => o.dataset.page === 'inbox'); sel.value = opt.value; sel.dispatchEvent(new Event('change', { bubbles: true })); return true; })()")
         self.wait_for("(() => { const s = " + JS_TOP + "; return s.ready && s.rightReady && s.demo && s.rightDemo && s.demo.page === 'inbox' && s.rightDemo.page === 'inbox' ? s : null; })()", timeout=8)
 
         # Swap A/B
@@ -1112,7 +1116,7 @@ class BrowserE2E(unittest.TestCase):
                 self.assertEqual(st["i18n"]["preference"], "auto", f"{langs}: preference {st['i18n']}")
                 self.assertEqual(st["buttonTitles"]["compareToggle"], expect_compare)
                 self.assertEqual(st["buttonTitles"]["manage"], "", "#manage is a compact icon button (no visible text)")
-                self.assertEqual(st["buttonLabels"]["manage"], "版本管理" if expect_locale == "zh-CN" else "Versions")
+                self.assertEqual(st["buttonLabels"]["manage"], "版本管理" if expect_locale == "zh-CN" else "Version Manager")
                 # Editor title / placeholder are localized
                 self.js("window.ProtobenchI18n && (() => { const api = window.ProtobenchI18n; return true; })()")
                 editor_ok = self.js(
@@ -1255,7 +1259,7 @@ class BrowserE2E(unittest.TestCase):
         self.assertEqual(self.js("(() => document.querySelector('#notesToggle').textContent.trim())()").startswith("メモ"), True)
         # Fallback to English for keys not in the ja pack (never the raw key name)
         self.assertEqual(st["buttonTitles"]["manage"], "", "#manage is a compact icon button (no visible text)")
-        self.assertEqual(st["buttonLabels"]["manage"], "Versions")
+        self.assertEqual(st["buttonLabels"]["manage"], "Version Manager")
         self.assertEqual(st["buttonTitles"]["copyMd"], "Copy MD")
         self.assertEqual(st["i18n"]["preference"], "ja")
         # Toast uses the parameterized language toast with the pack label
@@ -1307,7 +1311,7 @@ class BrowserE2E(unittest.TestCase):
         self.js("(() => window.ProtobenchI18n.setLocale('ko'))()")
         self._assert_html_lang("ko", "after setLocale('ko')")
         self.assertEqual(self.js("(() => document.querySelector('#notesToggle').textContent.trim().startsWith('메모'))()"), True)
-        self.assertEqual(self.js(JS_TOP)["buttonLabels"]["manage"], "Versions")
+        self.assertEqual(self.js(JS_TOP)["buttonLabels"]["manage"], "Version Manager")
         # RTL pack sets <html dir="rtl">
         reg_ar = self.js("(() => window.ProtobenchI18n.register('ar', { label: 'العربية', dir: 'rtl', fallback: 'en', messages: { notes: 'ملاحظات' } }))()")
         self.assertEqual(reg_ar["dir"], "rtl", f"ar registration: {reg_ar}")
@@ -1410,7 +1414,7 @@ class BrowserE2E(unittest.TestCase):
     # ======================================================================
     def _scene_selected(self):
         return self.js(
-            "(() => { const s = document.querySelector('#scene'); const o = s.options[s.selectedIndex]; "
+            "(() => { const s = document.querySelector('#sceneA'); const o = s.options[s.selectedIndex]; "
             "return o ? { index: s.selectedIndex, value: s.value, page: o.dataset.page, section: o.dataset.section || '' } : null; })()"
         )
 
@@ -1420,7 +1424,7 @@ class BrowserE2E(unittest.TestCase):
         self.wait_for("(() => { const s = " + JS_TOP + "; return s.ready && s.versionA === 'v3' ? s : null; })()")
 
         # Pick a non-first page (board · release) from the top-bar dropdown.
-        self.js("(() => { const sel = document.querySelector('#scene'); "
+        self.js("(() => { const sel = document.querySelector('#sceneA'); "
                 "const opt = Array.from(sel.options).find(o => o.dataset.page === 'board' && o.dataset.section === 'release'); "
                 "sel.value = opt.value; sel.dispatchEvent(new Event('change', { bubbles: true })); return true; })()")
         self.wait_for("(() => { const s = " + JS_TOP + "; return s.ready && s.demo && s.demo.page === 'board' ? s : null; })()")
@@ -1539,7 +1543,7 @@ class BrowserE2E(unittest.TestCase):
         self._reload_fresh()
         self._select_option("versionA", "v3")
         self.wait_for("(() => { const s = " + JS_TOP + "; return s.ready && s.versionA === 'v3' ? s : null; })()")
-        self._select_option("scenario", "normal")
+        self._select_option("scenarioA", "normal")
         self.wait_for("(() => { const s = " + JS_TOP + "; return s.scenario === 'normal' && s.ready; })()")
 
         # Open the notes drawer, delete note-demo-003 through the UI.
@@ -1626,11 +1630,24 @@ class BrowserE2E(unittest.TestCase):
         self._click_selector('#filters .chip[data-filter="resolved"]')
         time.sleep(0.2)
         self.assertEqual(self.js(JS_TOP)["cardIds"], ["note-demo-001"])
-        cta = self.js("(() => { const li = document.querySelector('#notes > li[data-note-id=\"note-demo-001\"]'); "
-                      "const b = li ? li.querySelector('.res-jump') : null; return b ? b.textContent : null; })()")
-        self.assertIsNotNone(cta, "resolution jump button (.res-jump) missing")
-        self.assertTrue(("v2" in cta), f"unexpected resolution jump label: {cta!r}")
-        self._click_selector('#notes > li[data-note-id="note-demo-001"] .res-jump')
+        # Flipped resolved-note UX: the green callout carries the static "解决于 v2"
+        # pill, plus "回看 v1" (previous version) and "对比 v1↔v2" buttons.
+        callout = self.js("(() => { const li = document.querySelector('#notes > li[data-note-id=\"note-demo-001\"]'); "
+                          "const c = li ? li.querySelector('.resolution-callout') : null; if (!c) return null; "
+                          "return { text: c.textContent, tag: (c.querySelector('.res-ver-tag') || {}).textContent || '', "
+                          "prev: (c.querySelector('.res-prev') || {}).textContent || '', "
+                          "cmp: (c.querySelector('.res-compare') || {}).textContent || '' }; })()")
+        self.assertIsNotNone(callout, "resolution callout (.resolution-callout) missing")
+        self.assertIn("解决于 v2", callout["tag"], f"static resolved-in pill: {callout}")
+        self.assertEqual(callout["prev"], "回看 v1", f"previous-version jump button: {callout}")
+        self.assertEqual(callout["cmp"], "对比 v1↔v2", f"compare button: {callout}")
+        # Clicking the card body jumps straight to the resolving version (v2),
+        # NOT back to v1 where the note was born.
+        self.assertEqual(self.js(JS_TOP)["versionA"], "v2")
+        self._click_selector('#notes > li[data-note-id="note-demo-001"] .res-prev')
+        self.wait_for("(() => { const s = " + JS_TOP + "; return s.ready && s.versionA === 'v1' ? s : null; })()", timeout=15)
+        self._click_selector('#notes > li[data-note-id="note-demo-001"] .note-jump')
+        self.wait_for("(() => { const s = " + JS_TOP + "; return s.ready && s.versionA === 'v2' ? s : null; })()", timeout=15)
 
         self.wait_for("(() => { const s = " + JS_TOP + "; return s.ready && s.versionA === 'v2' ? s : null; })()", timeout=15)
         self.wait_for("(() => { const d = " + JS_DEMO + "; return d.state.page === 'inbox' && d.state.filter === 'all' ? d : null; })()", timeout=8)
@@ -1652,11 +1669,11 @@ class BrowserE2E(unittest.TestCase):
         self._select_option("versionA", "v3")
         self.wait_for("(() => { const s = " + JS_TOP + "; return s.ready && s.versionA === 'v3' ? s : null; })()")
         # Navigate Pane A to a non-default page before entering split.
-        self.js("(() => { const sel = document.querySelector('#scene'); "
+        self.js("(() => { const sel = document.querySelector('#sceneA'); "
                 "const opt = Array.from(sel.options).find(o => o.dataset.page === 'board' && o.dataset.section === 'release'); "
                 "sel.value = opt.value; sel.dispatchEvent(new Event('change', { bubbles: true })); return true; })()")
         self.wait_for("(() => { const s = " + JS_TOP + "; return s.demo && s.demo.page === 'board' ? s : null; })()")
-        self._select_option("scenario", "crowded")
+        self._select_option("scenarioA", "crowded")
         self.wait_for("(() => { const s = " + JS_TOP + "; return s.scenario === 'crowded' && s.ready ? s : null; })()")
 
         # enterSplit(): Pane B must inherit Pane A's page AND scenario.
@@ -1674,16 +1691,12 @@ class BrowserE2E(unittest.TestCase):
         # scopes to activePane), then swap: scenarios must cross over cleanly.
         self._click_selector("#syncToggle")
         self.wait_for("(() => document.querySelector('#syncToggle').getAttribute('aria-pressed') === 'false')()")
-        # Left pane (active by default): scenario empty.
-        self.js("(() => { const l = document.querySelector('#panes .pane[data-pane=\"left\"]'); l.dispatchEvent(new PointerEvent('pointerdown', { bubbles: true })); return true; })()")
-        time.sleep(0.15)
-        self._select_option("scenario", "empty")
+        # Left pane: scenario empty; Right pane: scenario crowded — each via its
+        # own inline pane-header select (#scenarioA / #scenarioB) with Sync OFF.
+        self._select_option("scenarioA", "empty")
         self.wait_for("(() => { const s = " + JS_TOP + "; return s.scenario === 'empty' && s.demo && s.demo.filter !== undefined ? s : null; })()")
-        # Right pane: scenario crowded.
-        self.js("(() => { const r = document.querySelector('#panes .pane[data-pane=\"right\"]'); r.dispatchEvent(new PointerEvent('pointerdown', { bubbles: true })); return true; })()")
-        time.sleep(0.15)
-        self._select_option("scenario", "crowded")
-        self.wait_for("(() => { const s = " + JS_TOP + "; return s.scenario === 'crowded' && s.rightDemo ? s : null; })()")
+        self._select_option("scenarioB", "crowded")
+        self.wait_for("(() => { const srcs = Array.from(document.querySelectorAll('#panes .pane iframe')).map(f => decodeURIComponent(f.src)); return srcs.length === 2 && srcs[0].indexOf('scenario=empty') >= 0 && srcs[1].indexOf('scenario=crowded') >= 0; })()", timeout=15)
         # Read the per-pane scenario from the iframe URL (source of truth).
         before_srcs = self.js("(() => Array.from(document.querySelectorAll('#panes .pane iframe')).map(f => decodeURIComponent(f.src)))()")
         self.assertIn("scenario=empty", before_srcs[0], before_srcs)
@@ -1708,7 +1721,7 @@ class BrowserE2E(unittest.TestCase):
         # Activate left pane by pointerdown, then pick settings/general.
         self.js("(() => { const l = document.querySelector('#panes .pane[data-pane=\"left\"]'); l.dispatchEvent(new PointerEvent('pointerdown', { bubbles: true })); return true; })()")
         time.sleep(0.15)
-        self.js("(() => { const sel = document.querySelector('#scene'); "
+        self.js("(() => { const sel = document.querySelector('#sceneA'); "
                 "const opt = Array.from(sel.options).find(o => o.dataset.page === 'settings'); "
                 "sel.value = opt.value; sel.dispatchEvent(new Event('change', { bubbles: true })); return true; })()")
         self.wait_for("(() => { const s = " + JS_TOP + "; return s.demo && s.demo.page === 'settings' ? s : null; })()", timeout=8)
@@ -1716,10 +1729,8 @@ class BrowserE2E(unittest.TestCase):
         st = self.js(JS_TOP)
         self.assertEqual(st["demo"]["page"], "settings", "active pane did not change page")
         self.assertEqual(st["rightDemo"]["page"], base["right"], f"sync OFF leaked to the other pane: {st['rightDemo']}")
-        # Switch active pane to right, change page -> only the right pane changes.
-        self.js("(() => { const r = document.querySelector('#panes .pane[data-pane=\"right\"]'); r.dispatchEvent(new PointerEvent('pointerdown', { bubbles: true })); return true; })()")
-        time.sleep(0.15)
-        self.js("(() => { const sel = document.querySelector('#scene'); "
+        # Switch to Pane B's own inline #sceneB select -> only the right pane changes.
+        self.js("(() => { const sel = document.querySelector('#sceneB'); "
                 "const opt = Array.from(sel.options).find(o => o.dataset.page === 'inbox'); "
                 "sel.value = opt.value; sel.dispatchEvent(new Event('change', { bubbles: true })); return true; })()")
         self.wait_for("(() => { const s = " + JS_TOP + "; return s.rightDemo && s.rightDemo.page === 'inbox' ? s : null; })()", timeout=8)
@@ -1812,7 +1823,7 @@ class BrowserE2E(unittest.TestCase):
         self._reload_fresh()
         self._select_option("versionA", "v3")
         self.wait_for("(() => { const s = " + JS_TOP + "; return s.ready && s.versionA === 'v3' ? s : null; })()")
-        self._select_option("scenario", "normal")
+        self._select_option("scenarioA", "normal")
         self.wait_for("(() => { const s = " + JS_TOP + "; return s.scenario === 'normal' && s.ready; })()")
 
         # Turn Annotate Mode ON.
@@ -1937,7 +1948,7 @@ class BrowserE2E(unittest.TestCase):
         # --- v3 ---
         self._select_option("versionA", "v3")
         self.wait_for("(() => { const s = " + JS_TOP + "; return s.ready && s.versionA === 'v3' ? s : null; })()")
-        self._select_option("scenario", "normal")
+        self._select_option("scenarioA", "normal")
         self.wait_for("(() => { const s = " + JS_TOP + "; return s.scenario === 'normal' && s.ready; })()")
 
         # Quick-add: type task text into the input, click the submit button.
@@ -1980,7 +1991,7 @@ class BrowserE2E(unittest.TestCase):
         # --- v2 ---
         self._select_option("versionA", "v2")
         self.wait_for("(() => { const s = " + JS_TOP + "; return s.ready && s.versionA === 'v2' ? s : null; })()")
-        self._select_option("scenario", "normal")
+        self._select_option("scenarioA", "normal")
         self.wait_for("(() => { const s = " + JS_TOP + "; return s.scenario === 'normal' && s.ready; })()")
         # The v3 flow left the route on settings; go back to inbox/all first.
         self.js("(() => { const f = document.querySelector('#panes .pane[data-pane=\"left\"] iframe'); f.contentWindow.ProtobenchDemo.go('inbox', 'all'); return true; })()")
@@ -2053,7 +2064,7 @@ class BrowserE2E(unittest.TestCase):
         self._reload_fresh()
         self._select_option("versionA", "v2")
         self.wait_for("(() => { const s = " + JS_TOP + "; return s.ready && s.versionA === 'v2' ? s : null; })()", timeout=15)
-        self._select_option("scenario", "crowded")
+        self._select_option("scenarioA", "crowded")
         self.wait_for("(() => { const s = " + JS_TOP + "; return s.scenario === 'crowded' && s.ready ? s : null; })()", timeout=15)
         # Wait until the bridge reported the markers for this pane's route.
         self.wait_for("(() => { const m = " + self.JS_MARKERS_TMPL + "({side: 'left'}); return m.length >= 1 ? m : null; })()", timeout=10)
@@ -2090,13 +2101,13 @@ class BrowserE2E(unittest.TestCase):
         # Deferred (slate dashed) pin: v2 normal -> settings/shortcuts (note-demo-004 is deferred).
         # On v2 normal at inbox/all the v1 note-demo-001 is resolved-in-v2 (Rule 2), so
         # the resolved pin now also projects onto v2. Verify that, then go to shortcuts.
-        self._select_option("scenario", "normal")
+        self._select_option("scenarioA", "normal")
         self.wait_for("(() => { const s = " + JS_TOP + "; return s.scenario === 'normal' && s.ready && " + self.JS_MARKERS_TMPL + "({side: 'left'}).length === 1 ? s : null; })()", timeout=15)
         v2res = self._markers()[0]
         self.assertEqual(v2res["status"], "resolved")
         self.assertEqual(v2res["noteIds"], ["note-demo-001"])
         self.assertEqual(v2res["elementId"], "btn-new-task")
-        self.js("(() => { const sel = document.querySelector('#scene'); const opt = Array.from(sel.options).find(o => o.dataset.page === 'settings' && o.dataset.section === 'shortcuts'); sel.value = opt.value; sel.dispatchEvent(new Event('change', { bubbles: true })); return true; })()")
+        self.js("(() => { const sel = document.querySelector('#sceneA'); const opt = Array.from(sel.options).find(o => o.dataset.page === 'settings' && o.dataset.section === 'shortcuts'); sel.value = opt.value; sel.dispatchEvent(new Event('change', { bubbles: true })); return true; })()")
         self.wait_for("(() => { const m = " + self.JS_MARKERS_TMPL + "({side: 'left'}); return m.length === 1 && m[0].status === 'deferred' ? m : null; })()", timeout=10)
         d = self._markers()[0]
         self.assertEqual(d["elementId"], "setting-shortcut-nav")
@@ -2109,9 +2120,9 @@ class BrowserE2E(unittest.TestCase):
 
         # Resolved (green dashed) pin: switch to v1 and go to inbox/all normal -> note-demo-001.
         self._select_option("versionA", "v1")
-        self._select_option("scenario", "normal")
+        self._select_option("scenarioA", "normal")
         self.wait_for("(() => { const s = " + JS_TOP + "; return s.ready && s.versionA === 'v1' ? s : null; })()", timeout=15)
-        self.js("(() => { const sel = document.querySelector('#scene'); const opt = Array.from(sel.options).find(o => o.dataset.page === 'inbox'); sel.value = opt.value; sel.dispatchEvent(new Event('change', { bubbles: true })); return true; })()")
+        self.js("(() => { const sel = document.querySelector('#sceneA'); const opt = Array.from(sel.options).find(o => o.dataset.page === 'inbox'); sel.value = opt.value; sel.dispatchEvent(new Event('change', { bubbles: true })); return true; })()")
         self.wait_for("(() => { const s = " + JS_TOP + "; const m = " + self.JS_MARKERS_TMPL + "({side: 'left'}); return s.ready && s.versionA === 'v1' && m.length === 1 && m[0].status === 'resolved' ? m : null; })()", timeout=15)
         g = self._markers()[0]
         self.assertEqual(g["elementId"], "btn-new-task")
@@ -2125,7 +2136,7 @@ class BrowserE2E(unittest.TestCase):
         # (and is STILL on v2 only). Then delete the note -> pin disappears.
         self._select_option("versionA", "v2")
         self.wait_for("(() => { const s = " + JS_TOP + "; return s.ready && s.versionA === 'v2' ? s : null; })()", timeout=15)
-        self._select_option("scenario", "crowded")
+        self._select_option("scenarioA", "crowded")
         self.wait_for("(() => { const m = " + self.JS_MARKERS_TMPL + "({side: 'left'}); return m.length === 1 && m[0].status === 'open' ? m : null; })()", timeout=15)
         self._click_selector("#notesToggle")
         self.wait_for("(() => { return " + JS_TOP + ".drawerOpen; })()")
@@ -2181,11 +2192,19 @@ class BrowserE2E(unittest.TestCase):
         self._click_selector("#compareToggle")
         self.wait_for("(() => { const s = " + JS_TOP + "; return s.split && s.ready && s.rightReady ? s : null; })()", timeout=15)
         st = self.js(JS_TOP)
+        # Smart default pairing: on the historical version v2, Split Compare pairs
+        # against the latest version (v3) -> A=v2, B=v3 (selected vs latest).
         left_version, right_version = st["versionA"], st["rightVersion"]
         self.assertEqual(left_version, "v2")
-        self.assertEqual(right_version, "v1")
+        self.assertEqual(right_version, "v3")
         time.sleep(0.6)
-        # right v1 at inbox/all normal holds the resolved note-demo-001 (Rule 1: born here).
+        # Switch Pane B to v1: right v1 at inbox/all normal holds the resolved
+        # note-demo-001 (Rule 1: born here; v1 only defines `normal`).
+        self._select_option("versionB", "v1")
+        self.wait_for("(() => { const s = " + JS_TOP + "; return s.rightReady && s.rightVersion === 'v1' && s.rightDemo ? s : null; })()", timeout=15)
+        self._select_option("scenarioB", "normal")
+        self.wait_for("(() => { const m = " + self.JS_MARKERS_TMPL + "({side: 'right'}); return m.length === 1 && m[0].status === 'resolved' ? m : null; })()", timeout=15)
+        self.wait_for("(() => { const m = " + self.JS_MARKERS_TMPL + "({side: 'left'}); return m.length === 1 && m[0].status === 'resolved' ? m : null; })()", timeout=15)
         wait_res = self.js("(() => { const m = " + self.JS_MARKERS_TMPL + "({side: 'right'}); return m.length === 1 && m[0].status === 'resolved' ? m[0] : null; })()")
         self.assertTrue(wait_res, f"right v1 pane should show its own marker: {self._markers('right')}")
         self.assertEqual(wait_res["noteIds"], ["note-demo-001"])
@@ -2203,7 +2222,7 @@ class BrowserE2E(unittest.TestCase):
         self.wait_for("(() => document.querySelector('#syncToggle').getAttribute('aria-pressed') === 'false')()")
         self.js("(() => { const l = document.querySelector('#panes .pane[data-pane=\"left\"]'); l.dispatchEvent(new PointerEvent('pointerdown', { bubbles: true })); return true; })()")
         time.sleep(0.15)
-        self._select_option("scenario", "crowded")
+        self._select_option("scenarioA", "crowded")
         self.wait_for("(() => { const l = " + self.JS_MARKERS_TMPL + "({side: 'left'}); return l.length === 1 && l[0].status === 'open' ? l : null; })()", timeout=15)
         right_state = self.js("(() => { const p = document.querySelector('#panes .pane[data-pane=\"right\"]'); return p ? p.querySelector('iframe').src : ''; })()")
         self.assertIn("scenario=normal", right_state, "scoped scenario switch must not reload the right pane")
@@ -2347,8 +2366,8 @@ class BrowserE2E(unittest.TestCase):
         # Resolved-only element -> Shift+Click opens ADD mode directly (v1 note-demo-001 is resolved).
         self._select_option("versionA", "v1")
         self.wait_for("(() => { const s = " + JS_TOP + "; return s.ready && s.versionA === 'v1' ? s : null; })()", timeout=15)
-        self.js("(() => { const sel = document.querySelector('#scene'); const opt = Array.from(sel.options).find(o => o.dataset.page === 'inbox'); sel.value = opt.value; sel.dispatchEvent(new Event('change', { bubbles: true })); return true; })()")
-        self._select_option("scenario", "normal")
+        self.js("(() => { const sel = document.querySelector('#sceneA'); const opt = Array.from(sel.options).find(o => o.dataset.page === 'inbox'); sel.value = opt.value; sel.dispatchEvent(new Event('change', { bubbles: true })); return true; })()")
+        self._select_option("scenarioA", "normal")
         self.wait_for("(() => { const s = " + JS_TOP + "; const m = " + self.JS_MARKERS_TMPL + "({side: 'left'}); return s.scenario === 'normal' && s.ready && m.length === 1 && m[0].status === 'resolved' ? m : null; })()", timeout=15)
         # Resolved AND deferred elements also jump straight to Edit on Shift+Click.
         self._disk_ids_before_resolved_click = [n["id"] for n in read_feedback(self.feedback_path)["notes"]]
@@ -2607,7 +2626,7 @@ class BrowserE2E(unittest.TestCase):
         self._reload_fresh()
         self._select_option("versionA", "v3")
         self.wait_for("(() => { const s = " + JS_TOP + "; return s.ready && s.versionA === 'v3'; })()")
-        self._select_option("scenario", "normal")
+        self._select_option("scenarioA", "normal")
         self.wait_for("(() => { const s = " + JS_TOP + "; return s.scenario === 'normal' && s.ready; })()")
         st = self.js(JS_TOP)
         self.assertEqual(st["triggerValue"], "Shift", "default trigger select value must be Shift")
@@ -2693,7 +2712,7 @@ class BrowserE2E(unittest.TestCase):
             self.assertGreaterEqual(ann_span["h"], 8, f"{vw}x{vh}: annotate label must render with real height: {ann_span}")
             self.assertEqual(self.js("(() => Array.from(document.querySelectorAll('#actionGroup > *')).map(e => e.id))()"), ["captureCombo", "captureMenu", "annotateCombo", "markersToggle"], f"{vw}x{vh}: Tier 2 right side holds the screenshot combo + canvas annotation tools (no simulator toggle)")
             self.assertTrue(self.js("(() => { const tp = document.querySelector('#topbarPrimary'); const p = document.querySelector('#paletteBtn'); return !!(tp && p && tp.contains(p) && p.parentElement === tp && !document.querySelector('#syncGroup').contains(p)); })()"), f"{vw}x{vh}: #paletteBtn must be the centered command bar of Tier 1 (#topbarPrimary), not inside #syncGroup")
-            self.assertTrue(self.js("(() => { const tp = document.querySelector('#topbarPrimary'); const tc = document.querySelector('#topbarCanvas'); const vg = document.querySelector('#versionGroup'); const cg = document.querySelector('#compareGroup'); const kids = vg ? Array.from(vg.children).map(e => e.id) : []; return !!(tp && tc && vg && cg && tp.contains(vg) && !tc.contains(vg) && vg.contains(document.querySelector('#versionA')) && vg.contains(document.querySelector('#manage')) && kids.join(',') === 'versionALabel,manage' && tc.contains(cg) && !tp.contains(cg) && cg.contains(document.querySelector('#compareToggle'))); })()"), f"{vw}x{vh}: Tier 1 #versionGroup holds only #versionA + #manage; Tier 2 #compareGroup holds #compareToggle")
+            self.assertTrue(self.js("(() => { const tp = document.querySelector('#topbarPrimary'); const tc = document.querySelector('#topbarCanvas'); const vg = document.querySelector('#versionGroup'); const cg = document.querySelector('#compareGroup'); const left = tp ? tp.querySelector('.topbar-left') : null; return !!(tp && tc && cg && !vg && left && left.contains(document.querySelector('#brand')) && left.children.length === 1 && !left.contains(document.querySelector('#versionA')) && !left.contains(document.querySelector('#manage')) && !tc.contains(document.querySelector('#versionA')) && !tc.contains(document.querySelector('#manage')) && tc.contains(cg) && !tp.contains(cg) && cg.contains(document.querySelector('#compareToggle')) && !cg.contains(document.querySelector('#versionB')) && !cg.contains(document.querySelector('#syncToggle'))); })()"), f"{vw}x{vh}: Tier 1 .topbar-left holds only #brand; Tier 2 #compareGroup holds #compareToggle/#swapBtn; version/sync controls live in pane headers")
         self.assertEqual(geom["docOverflow"], 0, f"page must not overflow horizontally at 1280x800: {geom['docOverflow']}")
         self.runner.set_viewport(1440, 900)
 
@@ -2825,7 +2844,7 @@ class BrowserE2E(unittest.TestCase):
         ]
         self._write_feedback(notes)
         self._reload_fresh()
-        self._select_option("scenario", "normal")
+        self._select_option("scenarioA", "normal")
         self.wait_for("(() => { const s = " + JS_TOP + "; return s.ready && s.scenario === 'normal' ? s : null; })()", timeout=15)
         self._click_selector("#notesToggle")
         self.wait_for("(() => { return " + JS_TOP + ".drawerOpen; })()")
@@ -2881,12 +2900,12 @@ class BrowserE2E(unittest.TestCase):
 
         # On the note's own route (settings/shortcuts), the carried-forward deferred cf-C
         # pins on its surviving v1 element id as well (exactIdOnly true, born on v1).
-        self.js("(() => { const sel = document.querySelector('#scene'); const opt = Array.from(sel.options).find(o => o.dataset.page === 'settings' && o.dataset.section === 'shortcuts'); sel.value = opt.value; sel.dispatchEvent(new Event('change', { bubbles: true })); return true; })()")
+        self.js("(() => { const sel = document.querySelector('#sceneA'); const opt = Array.from(sel.options).find(o => o.dataset.page === 'settings' && o.dataset.section === 'shortcuts'); sel.value = opt.value; sel.dispatchEvent(new Event('change', { bubbles: true })); return true; })()")
         self.wait_for("(() => { const m = " + self.JS_MARKERS_TMPL + "({side: 'left'}); return m.length === 1 && m[0].noteIds.includes('cf-C') ? m : null; })()", timeout=10)
         self.assertEqual(self._markers()[0]["elementId"], "setting-shortcut-nav")
         self.assertEqual(self._markers()[0]["status"], "deferred")
         # Back to inbox/all for the deleted-element case.
-        self.js("(() => { const sel = document.querySelector('#scene'); const opt = Array.from(sel.options).find(o => o.dataset.page === 'inbox'); sel.value = opt.value; sel.dispatchEvent(new Event('change', { bubbles: true })); return true; })()")
+        self.js("(() => { const sel = document.querySelector('#sceneA'); const opt = Array.from(sel.options).find(o => o.dataset.page === 'inbox'); sel.value = opt.value; sel.dispatchEvent(new Event('change', { bubbles: true })); return true; })()")
         self.wait_for("(() => { const m = " + self.JS_MARKERS_TMPL + "({side: 'left'}); return m.length === 1 && m[0].noteIds.includes('cf-B') ? m : null; })()", timeout=10)
 
         # Now the deleted-element case: an open v1 note (cf-D) whose recorded target
@@ -2898,7 +2917,7 @@ class BrowserE2E(unittest.TestCase):
         self._write_feedback(notes)
         self._open_workbench()
         self.wait_for("(() => { const s = " + JS_TOP + "; return s.ready && s.versionA === 'v3' ? s : null; })()", timeout=15)
-        self._select_option("scenario", "normal")
+        self._select_option("scenarioA", "normal")
         self.wait_for("(() => { const s = " + JS_TOP + "; return s.scenario === 'normal' && s.ready ? s : null; })()", timeout=15)
         self._select_option("versionA", "v3")
         self.wait_for("(() => { const s = " + JS_TOP + "; return s.ready && s.versionA === 'v3' ? s : null; })()", timeout=15)
@@ -2928,7 +2947,7 @@ class BrowserE2E(unittest.TestCase):
         self._reload_fresh()
         self._select_option("versionA", "v3")
         self.wait_for("(() => { const s = " + JS_TOP + "; return s.ready && s.versionA === 'v3' ? s : null; })()", timeout=15)
-        self._select_option("scenario", "normal")
+        self._select_option("scenarioA", "normal")
         self.wait_for("(() => { const s = " + JS_TOP + "; return s.scenario === 'normal' && s.ready ? s : null; })()", timeout=15)
 
         # Check the element's raw geometry inside the iframe at inbox/all.
@@ -2956,7 +2975,7 @@ class BrowserE2E(unittest.TestCase):
         # Reload: #onlyVisible must persist ON and still hide vis-board.
         self._open_workbench()
         self.wait_for("(() => { const s = " + JS_TOP + "; return s.ready && s.versionA === 'v3' ? s : null; })()", timeout=15)
-        self._select_option("scenario", "normal")
+        self._select_option("scenarioA", "normal")
         self.wait_for("(() => { const s = " + JS_TOP + "; return s.scenario === 'normal' && s.ready ? s : null; })()", timeout=15)
         self.wait_for("(() => { const s = " + JS_TOP + "; return s.drawerOpen && s.onlyVisible === true && s.cardIds.length === 1 ? s : null; })()", timeout=10)
         self.assertEqual(self.js(JS_TOP)["cardIds"], ["vis-inbox"], "onlyVisible must persist across reload")
@@ -3000,12 +3019,13 @@ class BrowserE2E(unittest.TestCase):
         const path = g.querySelector('.connector-path');
         const d = path ? path.getAttribute('d') : '';
         const pcs = path ? getComputedStyle(path) : null;
-        const dots = Array.from(g.querySelectorAll('.connector-dot')).map(c => ({ cx: Number(c.getAttribute('cx')), cy: Number(c.getAttribute('cy')), r: c.getAttribute('r') }));
+        const dots = Array.from(g.querySelectorAll('.connector-dot')).map(c => ({ cx: Number(c.getAttribute('cx')), cy: Number(c.getAttribute('cy')), r: c.getAttribute('r'), card: c.classList.contains('connector-dot-card'), side: c.getAttribute('data-pane-side') || null }));
         const nums = d.match(/[-\d.]+/g) ? d.match(/[-\d.]+/g).map(Number) : [];
+        const paths = Array.from(g.querySelectorAll('.connector-path')).map(p => { const pd = p.getAttribute('d') || ''; return { side: p.getAttribute('data-pane-side') || null, d: pd, nums: pd.match(/[-\d.]+/g) ? pd.match(/[-\d.]+/g).map(Number) : [] }; });
         return {
           noteId: g.getAttribute('data-note-id'), status: g.getAttribute('data-status'),
-          active: g.getAttribute('data-active'), dimmed: g.getAttribute('data-dimmed'), d,
-          nums, dots, opacity: pcs ? parseFloat(pcs.opacity) : null,
+          active: g.getAttribute('data-active'), dimmed: g.getAttribute('data-dimmed'), dual: g.getAttribute('data-dual'), d,
+          nums, dots, paths, opacity: pcs ? parseFloat(pcs.opacity) : null,
           strokeWidth: pcs ? parseFloat(pcs.strokeWidth) : null,
           stroke: pcs ? pcs.stroke : null, dash: pcs ? pcs.strokeDasharray : null,
         };
@@ -3030,7 +3050,7 @@ class BrowserE2E(unittest.TestCase):
         self._reload_fresh()
         self._select_option("versionA", "v3")
         self.wait_for("(() => { const s = " + JS_TOP + "; return s.ready && s.versionA === 'v3' ? s : null; })()", timeout=15)
-        self._select_option("scenario", "normal")
+        self._select_option("scenarioA", "normal")
         self.wait_for("(() => { const s = " + JS_TOP + "; return s.scenario === 'normal' && s.ready ? s : null; })()", timeout=15)
         self._click_selector("#notesToggle")
         self.wait_for("(() => { return " + JS_TOP + ".drawerOpen; })()")
@@ -3053,10 +3073,15 @@ class BrowserE2E(unittest.TestCase):
             x1, y1, cx1, cy1, cx2, cy2, x2, y2 = g["nums"]
             self.assertLess(x1, x2, f"connector must run left (iframe element) -> right (drawer card): {g['d']}")
             self.assertGreaterEqual(x2 - x1, 6, f"connector must have horizontal span: {g['nums']}")
+            # Terminal dots: one origin dot per curve + ONE shared card endpoint dot.
             self.assertEqual(len(g["dots"]), 2, f"connector needs two terminal dots: {g['dots']}")
-            self.assertAlmostEqual(g["dots"][0]["cx"], x1, delta=0.6)
-            self.assertAlmostEqual(g["dots"][1]["cx"], x2, delta=0.6)
-            self.assertEqual(g["dots"][0]["r"], "3")
+            origin_dots = [d for d in g["dots"] if not d.get("card")]
+            card_dots = [d for d in g["dots"] if d.get("card")]
+            self.assertEqual(len(origin_dots), 1, f"single-pane curve needs one origin dot: {g['dots']}")
+            self.assertEqual(len(card_dots), 1, f"shared card endpoint dot: {g['dots']}")
+            self.assertAlmostEqual(origin_dots[0]["cx"], x1, delta=0.6)
+            self.assertAlmostEqual(card_dots[0]["cx"], x2, delta=0.6)
+            self.assertEqual(origin_dots[0]["r"], "3")
             # Understated default curves; status colors differ.
             self.assertLess(g["opacity"], 0.6, f"default curve should be understated: {g['opacity']}")
             self.assertLess(g["strokeWidth"], 2, f"default stroke should be thin: {g['strokeWidth']}")
@@ -3260,7 +3285,9 @@ class BrowserE2E(unittest.TestCase):
         versionGroupInLeft: !!(tl && vg && tl.contains(vg)),
         versionInCanvas: !!(tc && vg && tc.contains(vg)),
         versionInPrimary: !!(tp && vg && tp.contains(vg)),
-        versionAInVersion: !!(vg && document.querySelector('#versionA') && vg.contains(document.querySelector('#versionA'))),
+        versionAInTier1: !!(tp && document.querySelector('#versionA') && tp.contains(document.querySelector('#versionA'))),
+        versionBInTier1: !!(tc && document.querySelector('#versionB') && tc.contains(document.querySelector('#versionB'))),
+        versionAInVersion: !!(document.querySelector('#versionA') && document.querySelector('#versionA').closest('.pane-head') && document.querySelector('#versionA').closest('.pane[data-pane="left"]')),
         versionAValue: document.querySelector('#versionA') ? document.querySelector('#versionA').value : null,
         versionGroupKidsAll: vgKidsAll,
         versionGroupKidsVisible: vg ? vgKids.map(e => e.id) : [],
@@ -3278,8 +3305,8 @@ class BrowserE2E(unittest.TestCase):
         versionBInCompare: !!(cg && document.querySelector('#versionB') && cg.contains(document.querySelector('#versionB'))),
         syncToggleInCompare: !!(cg && document.querySelector('#syncToggle') && cg.contains(document.querySelector('#syncToggle'))),
         versionGroupOrder: (() => {
-          if (!tc || !cg || !rg || !vwg || !ag) return null;
-          const order = [cg, rg, vwg, ag].map(g => rect(g).left);
+          if (!tc || !cg || !vwg || !ag) return null;
+          const order = [cg, vwg, ag].map(g => rect(g).left);
           return order.every((v, i) => i === 0 || v > order[i - 1]);
         })(),
         compareGroupLeft: cg ? rect(cg).left : null,
@@ -3287,10 +3314,12 @@ class BrowserE2E(unittest.TestCase):
         canvasFirstLeft: tc ? rect(tc).left : null,
         canvasKidsAll: tc ? Array.from(tc.children).map(e => e.id || e.className) : [],
         manageInVersion: !!(vg && manage && vg.contains(manage)),
+        manageInPaneHead: !!(manage && manage.closest('.pane-head') && manage.closest('.pane[data-pane="left"]')),
         manageInPrimary: !!(tp && manage && tp.contains(manage)),
         manageInCanvas: !!(tc && manage && tc.contains(manage)),
-        manageAfterVersionA: !!(vg && manage && document.querySelector('#versionA') && (rect(manage).left >= rect(document.querySelector('#versionA')).right - 0.5)),
-        manageParent: manage && manage.parentElement ? manage.parentElement.id : '',
+        manageAfterVersionA: !!(manage && document.querySelector('#versionA') && (rect(manage).left >= rect(document.querySelector('#versionA')).right - 0.5)),
+        manageRightAfterVersionA: !!(manage && document.querySelector('#versionA') && manage.previousElementSibling === document.querySelector('#versionA')),
+        manageParent: manage && manage.parentElement ? (manage.parentElement.id || manage.parentElement.className) : '',
         manageLastInVersion: !!(vgKids.length && vgKids[vgKids.length - 1] === manage),
         manageTitle: manage ? manage.title : '', manageAria: manage ? manage.getAttribute('aria-label') : '',
         manageSvg: !!(manage && manage.querySelector('svg')),
@@ -3445,44 +3474,37 @@ class BrowserE2E(unittest.TestCase):
         self.assertGreaterEqual(g["tier1Gaps"]["paletteToSync"], 0, f"{label}: #paletteBtn must clear #syncGroup: {g['tier1Gaps']}")
         self.assertLessEqual(abs(g["paletteCenterOffset"]), 20, f"{label}: #paletteBtn must stay viewport-centered: offset {g['paletteCenterOffset']}px")
         self.assertGreaterEqual(g["paletteWidth"], 240, f"{label}: #paletteBtn must stay wide: {g['paletteWidth']}")
-        # Tier 1 left column: #brand + #versionGroup (#versionA + #manage, nothing else).
+        # Tier 1 left column: #brand only (version/manager controls moved into the pane header).
         self.assertTrue(g["leftInPrimary"] and g["leftIsPrimaryFirst"], f"{label}: .topbar-left must be Tier 1's first column: {g['primaryKids']}")
         self.assertEqual(g["primaryKids"], ["topbar-left", "paletteBtn", "syncGroup"], f"{label}: Tier 1 column order: {g['primaryKids']}")
-        self.assertEqual(g["leftKids"], ["brand", "versionGroup"], f"{label}: .topbar-left holds #brand + #versionGroup: {g['leftKids']}")
-        self.assertTrue(g["brandInLeft"] and g["versionGroupInLeft"], f"{label}: #brand and #versionGroup must live in .topbar-left")
-        self.assertTrue(g["versionInPrimary"] and not g["versionInCanvas"], f"{label}: #versionGroup must live on Tier 1 (#topbarPrimary), not Tier 2")
-        self.assertEqual(g["versionGroupKidsAll"], ["versionALabel", "manage"], f"{label}: Tier 1 #versionGroup must contain ONLY #versionA + #manage: {g['versionGroupKidsAll']}")
-        self.assertTrue(g["versionAInVersion"], f"{label}: #versionA must live inside #versionGroup")
-        self.assertTrue(g["manageInVersion"] and g["manageInPrimary"] and not g["manageInCanvas"], f"{label}: #manage must live inside Tier 1 #versionGroup: {g['manageParent']}")
-        self.assertEqual(g["manageParent"], "versionGroup")
-        self.assertTrue(g["manageLastInVersion"], f"{label}: #manage must be the last visible child of #versionGroup")
-        self.assertTrue(g["manageAfterVersionA"], f"{label}: #manage must sit right beside (after) #versionA: vA={g['versionAWidth']} manage={g['manageWidth']}")
+        self.assertEqual(g["leftKids"], ["brand"], f"{label}: .topbar-left holds ONLY #brand (version/sync controls live in pane headers): {g['leftKids']}")
+        self.assertTrue(g["brandInLeft"], f"{label}: #brand must live in .topbar-left")
+        self.assertFalse(g["versionGroupInLeft"] or g["versionInPrimary"] or g["versionInCanvas"], f"{label}: legacy topbar #versionGroup must be gone")
+        self.assertFalse(g["versionAInTier1"] or g["versionBInTier1"], f"{label}: topbar #versionA/#versionB options must live in pane headers, not topbar")
+        self.assertEqual(g["manageParent"], "pane-nav")
+        self.assertTrue(g["manageRightAfterVersionA"], f"{label}: #manage must sit right after #versionA in the pane nav")
+        self.assertTrue(g["manageAfterVersionA"], f"{label}: #manage must sit right beside #versionA: vA={g['versionAWidth']} manage={g['manageWidth']}")
+        self.assertTrue(g["versionAInVersion"], f"{label}: #versionA/#manage must live in Pane A's .pane-head .pane-nav")
+        self.assertTrue(g["manageInPaneHead"], f"{label}: #manage must live inside Pane A's .pane-head")
         self.assertTrue(g["syncGroupInPrimary"], f"{label}: #syncGroup must stay in Tier 1")
-        # Tier 2: #compareGroup is the left-most group and holds ONLY the Split Compare controls.
-        self.assertEqual(g["canvasKids"], ["compareGroup", "topbar-sep", "routeGroup", "topbar-sep", "viewGroup", "topbar-spacer", "actionGroup"], f"{label}: Tier 2 children: {g['canvasKids']}")
-        self.assertEqual(g["canvasKidsAll"], ["compareGroup", "topbar-sep", "routeGroup", "topbar-sep", "viewGroup", "topbar-spacer", "actionGroup"], f"{label}: Tier 2 DOM order: {g['canvasKidsAll']}")
+        # Tier 2: #compareGroup is the left-most group and holds ONLY Split Compare (+ swap when split).
+        self.assertEqual(g["canvasKids"], ["compareGroup", "topbar-sep", "viewGroup", "topbar-spacer", "actionGroup"], f"{label}: Tier 2 children: {g['canvasKids']}")
+        self.assertEqual(g["canvasKidsAll"], ["compareGroup", "topbar-sep", "viewGroup", "topbar-spacer", "actionGroup"], f"{label}: Tier 2 DOM order: {g['canvasKidsAll']}")
         self.assertTrue(g["compareGroupInCanvas"] and not g["compareGroupInPrimary"] and g["compareGroupIsCanvasFirst"], f"{label}: #compareGroup must be Tier 2's first group")
         self.assertTrue(g["compareInCompare"], f"{label}: #compareToggle must live inside #compareGroup")
-        self.assertFalse(g["compareInVersion"], f"{label}: #compareToggle must not sit inside Tier 1 #versionGroup")
+        self.assertFalse(g["compareInVersion"], f"{label}: #compareToggle must not sit inside the topbar")
         self.assertFalse(g["versionAInCompare"], f"{label}: #versionA must not sit inside #compareGroup")
         self.assertAlmostEqual(g["compareGroupLeft"], g["canvasFirstLeft"] + (10 if g["vw"] > 1360 else 8), delta=1.5, msg=f"{label}: Tier 2 #compareGroup must be the left-most group")
+        self.assertEqual(g["compareGroupKidsAll"], ["compareToggle", "swapBtn"], f"{label}: #compareGroup children: {g['compareGroupKidsAll']}")
         if g["split"]:
-            self.assertEqual(g["compareGroupKidsAll"], ["compareToggle", "swapBtn", "versionBLabel", "syncToggle"], f"{label}: split #compareGroup children: {g['compareGroupKidsAll']}")
-            self.assertEqual(g["compareGroupKidsVisible"], ["compareToggle", "swapBtn", "versionBLabel", "syncToggle"], f"{label}: split #compareGroup visible children (swapBtn / versionBLabel / syncToggle): {g['compareGroupKidsVisible']}")
-            self.assertTrue(g["versionBInCompare"] and g["swapInCompare"] and g["syncToggleInCompare"], f"{label}: split #swapBtn/#versionB/#syncToggle must live inside #compareGroup")
-            self.assertFalse(g["versionBInVersion"], f"{label}: split #versionB must not sit inside Tier 1 #versionGroup")
-            # Generous 200px cap so the full B version title reads cleanly in Split Compare.
-            self.assertEqual(g["versionBMaxWidth"], "200px", f"{label}: split #versionB max-width: {g['versionBMaxWidth']}")
-            self.assertLessEqual(g["versionBWidth"], 200.5, f"{label}: split #versionB width: {g['versionBWidth']}")
-            self.assertGreaterEqual(g["versionBWidth"], 150, f"{label}: split #versionB should show the full title: {g['versionBWidth']}")
-            self.assertLessEqual(g["compareWidth"], 27, f"{label}: split #compareToggle must be icon-only 26px: {g['compareWidth']}")
-            self.assertLessEqual(g["syncToggleWidth"], 27, f"{label}: split #syncToggle must be icon-only 26px: {g['syncToggleWidth']}")
-            self.assertFalse(g["compareLabelVisible"], f"{label}: split #compareToggle label collapses to icon-only")
-            self.assertFalse(g["syncToggleLabelVisible"], f"{label}: split #syncToggle label collapses to icon-only")
-            self.assertTrue(g["compareToggleHasTitle"] and g["syncToggleHasTitle"], f"{label}: split icon-only buttons keep full tooltips")
+            self.assertEqual(g["compareGroupKidsVisible"], ["compareToggle", "swapBtn"], f"{label}: split #compareGroup visible children: {g['compareGroupKidsVisible']}")
+            self.assertTrue(g["swapInCompare"], f"{label}: split #swapBtn must live inside #compareGroup")
+            self.assertFalse(g["versionBInCompare"] or g["syncToggleInCompare"], f"{label}: #versionB/#syncToggle live in Pane B .pane-head, not topbar #compareGroup")
+            self.assertTrue(g["compareLabelVisible"], f"{label}: split #compareToggle keeps its short 双屏对比 label on Tier 2 (which has room now that route selects moved to pane headers)")
+            self.assertTrue(g["compareToggleHasTitle"], f"{label}: compareToggle keeps full tooltip")
         else:
             self.assertEqual(g["compareGroupKidsVisible"], ["compareToggle"], f"{label}: normal #compareGroup shows only #compareToggle: {g['compareGroupKidsVisible']}")
-            self.assertTrue(g["swapInCompare"] and g["versionBInCompare"] and g["syncToggleInCompare"], f"{label}: #swapBtn/#versionB/#syncToggle belong to #compareGroup")
+            self.assertTrue(g["swapInCompare"], f"{label}: #swapBtn belongs to #compareGroup (hidden until split)")
             self.assertTrue(g["compareLabelVisible"], f"{label}: normal #compareToggle shows its 双屏对比 label")
         return g
 
@@ -3492,7 +3514,7 @@ class BrowserE2E(unittest.TestCase):
         self._reload_fresh()
         self._select_option("versionA", "v3")
         self.wait_for("(() => { const s = " + JS_TOP + "; return s.ready && s.versionA === 'v3' ? s : null; })()")
-        self._select_option("scenario", "normal")
+        self._select_option("scenarioA", "normal")
         self.wait_for("(() => { const s = " + JS_TOP + "; return s.scenario === 'normal' && s.ready ? s : null; })()")
 
         g = self._assert_two_tier_clean("1440x900 normal")
@@ -3512,10 +3534,10 @@ class BrowserE2E(unittest.TestCase):
         self.assertLessEqual(left_box["right"], pal_box["left"] + 0.5, f".topbar-left (brand + version + manager) must sit left of the centered command bar: {left_box} vs {pal_box}")
         self.assertLessEqual(pal_box["right"], sg_box["left"] + 0.5, f"#paletteBtn must sit left of #syncGroup: {pal_box} vs {sg_box}")
         self.assertLessEqual(brand_box["right"], pal_box["left"] + 0.5, f"#brand must sit left of the centered command bar: {brand_box} vs {pal_box}")
-        # 1440px: #brand title is not truncated and #versionA keeps its generous 220px cap.
+        # 1440px: #brand title is not truncated; #versionA lives in Pane A header.
         self.assertFalse(g["brandTitleTruncated"], f"#brand title should fit in Tier 1 at 1440px: {g['brandTitleRect']}")
         self.assertEqual(g["versionAMaxWidth"], "220px", f"#versionA max-width at 1440px: {g['versionAMaxWidth']}")
-        self.assertGreaterEqual(g["versionAWidth"], 150, f"#versionA should be generous at 1440px: {g['versionAWidth']}")
+        self.assertGreaterEqual(g["versionAWidth"], 120, f"#versionA should be generous at 1440px: {g['versionAWidth']}")
         self.assertLessEqual(g["versionAWidth"], 220.5, f"#versionA capped at 220px: {g['versionAWidth']}")
         self.assertEqual(g["versionAValue"], "v3", f"#versionA should show the selected version: {g['versionAValue']}")
 
@@ -3538,15 +3560,12 @@ class BrowserE2E(unittest.TestCase):
         self.assertGreaterEqual(g["paletteLabelRect"]["left"], g["paletteRect"]["left"], "command bar label inside the button")
         self.assertLessEqual(g["paletteHintRect"]["right"], g["paletteRect"]["right"] + 0.5, "palette hint inside the button")
 
-        # Tier 1 left column: #versionGroup holds ONLY #versionA (primary select) +
-        # the compact #manage sliders icon right beside it.
-        self.assertTrue(g["versionInPrimary"] and not g["versionInCanvas"], "#versionGroup must live on Tier 1 (#topbarPrimary), not Tier 2")
-        self.assertTrue(g["versionAInVersion"], "#versionA must live inside #versionGroup (Tier 1)")
-        self.assertEqual(g["versionGroupKidsAll"], ["versionALabel", "manage"], f"#versionGroup must contain ONLY #versionA + #manage: {g['versionGroupKidsAll']}")
-        self.assertFalse(g["compareInVersion"] or g["versionBInVersion"], "compareToggle/#versionB must not sit inside Tier 1 #versionGroup")
-        self.assertTrue(g["manageInVersion"], "#manage must live inside #versionGroup")
-        self.assertEqual(g["manageParent"], "versionGroup")
-        self.assertTrue(g["manageLastInVersion"], "#manage must be the last visible child of #versionGroup")
+        # Pane A header: #versionA + #manage live inline in Pane A's .pane-head
+        # (the legacy topbar #versionGroup was removed).
+        self.assertFalse(g["leftKids"] == ["brand", "versionGroup"], "legacy #versionGroup must not sit in Tier 1 .topbar-left")
+        self.assertTrue(g["manageInPaneHead"], "#manage must live inside Pane A's .pane-head")
+        self.assertEqual(g["manageParent"], "pane-nav")
+        self.assertTrue(g["manageRightAfterVersionA"], "#manage must sit right after #versionA")
         self.assertTrue(g["manageAfterVersionA"] and g["versionAInVersion"], "#manage must sit right beside #versionA")
         self.assertTrue(g["manageSvg"], "#manage must render an SVG icon")
         self.assertEqual(g["manageTitle"], "版本管理")
@@ -3554,15 +3573,16 @@ class BrowserE2E(unittest.TestCase):
         self.assertLessEqual(g["manageWidth"], 30, f"#manage must be a compact icon button: {g['manageWidth']}")
 
         # Tier 2 left: #compareGroup holds ONLY the Split Compare controls
-        # (compareToggle [+ swapBtn + versionB + syncToggle when split]).
+        # (#compareToggle + #swapBtn; version/sync moved into the pane headers).
         self.assertTrue(g["compareGroupInCanvas"] and g["compareGroupIsCanvasFirst"], "#compareGroup must be Tier 2's left-most group")
         self.assertTrue(g["compareInCompare"], "#compareToggle must live inside #compareGroup")
-        self.assertFalse(g["compareInVersion"], "#compareToggle must not sit inside Tier 1 #versionGroup")
-        self.assertTrue(g["versionGroupOrder"], f"Tier 2 order must be compareGroup | routeGroup | viewGroup | actionGroup: {g['canvasKids']}")
-        self.assertEqual(g["canvasKids"], ["compareGroup", "topbar-sep", "routeGroup", "topbar-sep", "viewGroup", "topbar-spacer", "actionGroup"], f"Tier 2 children: {g['canvasKids']}")
-        self.assertEqual(g["compareGroupKidsAll"], ["compareToggle", "swapBtn", "versionBLabel", "syncToggle"], f"#compareGroup children: {g['compareGroupKidsAll']}")
+        self.assertFalse(g["compareInVersion"], "#compareToggle must not sit inside the topbar version slot")
+        self.assertTrue(g["versionGroupOrder"], f"Tier 2 order must be compareGroup | viewGroup | actionGroup: {g['canvasKids']}")
+        self.assertEqual(g["canvasKids"], ["compareGroup", "topbar-sep", "viewGroup", "topbar-spacer", "actionGroup"], f"Tier 2 children: {g['canvasKids']}")
+        self.assertEqual(g["compareGroupKidsAll"], ["compareToggle", "swapBtn"], f"#compareGroup children: {g['compareGroupKidsAll']}")
         self.assertEqual(g["compareGroupKidsVisible"], ["compareToggle"], f"normal mode: only #compareToggle is shown in #compareGroup: {g['compareGroupKidsVisible']}")
-        self.assertTrue(g["swapInCompare"] and g["versionBInCompare"] and g["syncToggleInCompare"], "#swapBtn/#versionB/#syncToggle must live inside #compareGroup")
+        self.assertTrue(g["swapInCompare"], "#swapBtn must live inside #compareGroup")
+        self.assertFalse(g["versionBInCompare"] or g["syncToggleInCompare"], "#versionB/#syncToggle live inside Pane B .pane-head")
         self.assertAlmostEqual(g["compareGroupLeft"], g["canvasFirstLeft"] + 10, delta=1.5, msg="Tier 2 #compareGroup must be the left-most group")
 
         # Tier 1 sync status: quiet dot-only when connected to the local server.
@@ -3581,9 +3601,10 @@ class BrowserE2E(unittest.TestCase):
         self.assertTrue(g["notesLabelVisible"], "#notesToggle label (批注) must stay visible at 1440px+")
         self.assertEqual(g["syncKids"], ["syncBtn", "notesToggle"], f"#syncGroup children: {g['syncKids']}")
 
-        # Tier 2 labels and separator.
-        self.assertEqual(g["scenarioLabel"], "情景")
-        self.assertEqual(g["pageLabel"], "页面")
+        # Scenario / page selects moved into the pane headers: their accessible
+        # labels carry 情景 A / 页面 A; the legacy #routeGroup is gone from Tier 2.
+        self.assertEqual(g["scenarioLabel"], "", "legacy #routeGroup must not exist on Tier 2")
+        self.assertEqual(self.js("(() => { const a = document.querySelector('#scenarioA'); const b = document.querySelector('#sceneA'); return [a ? a.getAttribute('aria-label') : '', b ? b.getAttribute('aria-label') : '']; })()"), ["情景 A", "页面 A"], "pane-header scenario/page selects must be labelled 情景 A / 页面 A")
         self.assertIsNotNone(g["sep"], "Tier 2 needs a .topbar-sep hairline separator")
         self.assertLessEqual(g["sep"]["width"], 1.5, f"separator must be a hairline: {g['sep']}")
         self.assertGreaterEqual(g["sep"]["height"], 12, f"separator must be a visible vertical rule: {g['sep']}")
@@ -3684,15 +3705,15 @@ class BrowserE2E(unittest.TestCase):
         time.sleep(0.3)
         w1280 = self._assert_two_tier_clean("1280x800 normal")
         self.assertTrue(w1280["annotateLabelVisible"], f"1280x800 normal: annotate label must stay visible: {w1280['annotateLabelVisibility']}")
-        self.assertEqual(w1280["versionAMaxWidth"], "195px", f"1280x800 normal #versionA max-width: {w1280['versionAMaxWidth']}")
-        self.assertLessEqual(w1280["versionAWidth"], 195.5, f"1280x800 normal #versionA must not exceed 195px: {w1280['versionAWidth']}")
-        self.assertGreaterEqual(w1280["versionAWidth"], 150, f"1280x800 normal #versionA should stay generous: {w1280['versionAWidth']}")
-        # Tier 1 left column (brand + version + manager) clears the centered command bar at 1280px.
+        self.assertEqual(w1280["versionAMaxWidth"], "220px", f"1280x800 normal #versionA max-width: {w1280['versionAMaxWidth']}")
+        self.assertLessEqual(w1280["versionAWidth"], 220.5, f"1280x800 normal #versionA must not exceed 220px: {w1280['versionAWidth']}")
+        self.assertGreaterEqual(w1280["versionAWidth"], 120, f"1280x800 normal #versionA should stay generous: {w1280['versionAWidth']}")
+        # Tier 1 left column (brand) clears the centered command bar at 1280px.
         self.assertEqual(w1280["primaryKids"], ["topbar-left", "paletteBtn", "syncGroup"], f"1280x800 Tier 1 order: {w1280['primaryKids']}")
         self.assertGreaterEqual(w1280["tier1Gaps"]["leftToPalette"], 0, f"1280x800: .topbar-left must not collide with #paletteBtn: {w1280['tier1Gaps']}")
         self.assertGreaterEqual(w1280["tier1Gaps"]["paletteToSync"], 0, f"1280x800: #paletteBtn must not collide with #syncGroup: {w1280['tier1Gaps']}")
-        self.assertEqual(w1280["versionGroupKidsAll"], ["versionALabel", "manage"], f"1280x800 Tier 1 #versionGroup children: {w1280['versionGroupKidsAll']}")
-        self.assertEqual(w1280["canvasKids"], ["compareGroup", "topbar-sep", "routeGroup", "topbar-sep", "viewGroup", "topbar-spacer", "actionGroup"], f"1280x800 Tier 2 children: {w1280['canvasKids']}")
+        self.assertEqual(w1280["leftKids"], ["brand"], f"1280x800 Tier 1 .topbar-left children: {w1280['leftKids']}")
+        self.assertEqual(w1280["canvasKids"], ["compareGroup", "topbar-sep", "viewGroup", "topbar-spacer", "actionGroup"], f"1280x800 Tier 2 children: {w1280['canvasKids']}")
         # Centered wide command bar + visible hint + notes label at 1280px too.
         self.assertLessEqual(abs(w1280["paletteCenterOffset"]), 20, f"1280x800: #paletteBtn must be centered: {w1280['paletteCenterOffset']}")
         self.assertGreaterEqual(w1280["paletteWidth"], 240, f"1280x800: #paletteBtn must stay wide: {w1280['paletteWidth']}")
@@ -3714,20 +3735,19 @@ class BrowserE2E(unittest.TestCase):
         time.sleep(0.9)
         sp = self._assert_two_tier_clean("1280x800 split")
         self.assertTrue(sp["split"])
-        # Split mode at 1280px: #versionA stays in Tier 1 (195px cap); #versionB joins
-        # #compareGroup on Tier 2 with its generous 200px cap (full B title visible).
-        self.assertEqual(sp["versionAMaxWidth"], "195px", f"split #versionA max-width (Tier 1): {sp['versionAMaxWidth']}")
-        self.assertEqual(sp["versionBMaxWidth"], "200px", f"split #versionB max-width (Tier 2 #compareGroup): {sp['versionBMaxWidth']}")
-        self.assertLessEqual(sp["versionAWidth"], 195.5, f"split #versionA must not exceed 195px: {sp['versionAWidth']}")
-        self.assertLessEqual(sp["versionBWidth"], 200.5, f"split #versionB must not exceed 200px: {sp['versionBWidth']}")
+        # Split mode at 1280px: both panes render compact inline headers
+        # (Version/Manage/Sync/Scenario/Page) with zero horizontal overflow.
+        self.assertEqual(sp["versionAMaxWidth"], "220px", f"split #versionA max-width: {sp['versionAMaxWidth']}")
+        self.assertEqual(sp["versionBMaxWidth"], "220px", f"split #versionB max-width: {sp['versionBMaxWidth']}")
+        self.assertLessEqual(sp["versionAWidth"], 220.5, f"split #versionA must not exceed 220px: {sp['versionAWidth']}")
+        self.assertLessEqual(sp["versionBWidth"], 220.5, f"split #versionB must not exceed 220px: {sp['versionBWidth']}")
         self.assertAlmostEqual(sp["compareGroupLeft"], sp["canvasFirstLeft"] + 8, delta=1.5, msg="1280 split: #compareGroup must be the left-most group on Tier 2")
-        # At <=1360px with Split Compare ON the Tier 2 budget is tight (compare cluster +
-        # route + view + Demo Simulator + Screenshot + annotate): the CSS media query collapses
-        # the secondary annotate / markers / sync labels to icon-only (title/aria-label keep the
+        # At <=1360px with Split Compare ON the Tier 2 budget is tight (compare +
+        # view + capture + annotate): the CSS media query collapses
+        # the secondary annotate / markers labels to icon-only (title/aria-label keep the
         # wording) while the icon buttons stay visible and reachable.
         self.assertFalse(sp["annotateLabelVisible"], f"1280x800 split: annotate label collapses to icon-only at <=1360px split: {sp['annotateLabelVisibility']}")
         self.assertEqual(sp["markersTextDisplay"], "none", "1280x800 split: markers label collapses to icon-only at <=1360px split")
-        self.assertEqual(sp["syncToggleLabelVisible"], False, "1280x800 split: syncToggle label collapses to icon-only")
         for icon_id in ("annotateToggle", "markersToggle"):
             icon_vis = self.js(f"(() => {{ const e = document.querySelector('#{icon_id}'); if (!e) return null; const r = e.getBoundingClientRect(); return {{ w: r.width, h: r.height, top: r.top, svg: !!e.querySelector('svg') }}; }})()")
             self.assertTrue(icon_vis and icon_vis["w"] > 0 and icon_vis["h"] > 0 and icon_vis["svg"], f"1280x800 split: #{icon_id} icon must stay visible: {icon_vis}")
@@ -3736,20 +3756,19 @@ class BrowserE2E(unittest.TestCase):
         self.assertTrue(sp["captureCombo"] and sp["captureCombo"]["btnWidth"] > 30, f"1280x800 split: #captureBtn must stay labelled: {sp['captureCombo']}")
         self.assertGreaterEqual(sp["actionRightGap"], -0.5, f"1280x800 split: #actionGroup spills past Tier 2 right edge: {sp['actionRightGap']}")
         self.assertTrue(sp["paletteHintVisible"] and sp["paletteLabelTextVisible"], "1280x800 split: command bar label + hint stay visible on Tier 1")
-        for needed in ("compareToggle", "swapBtn", "versionB", "syncToggle"):
-            visible = self.js(f"(() => {{ const e = document.querySelector('#{needed}'); if (!e) return false; const r = e.getBoundingClientRect(); return r.width > 0 && r.top >= 40; }})()")
-            self.assertTrue(visible, f"Split mode: #{needed} must be visible on Tier 2")
-        for tier1_id in ("versionA", "manage"):
-            visible = self.js(f"(() => {{ const e = document.querySelector('#{tier1_id}'); if (!e) return false; const r = e.getBoundingClientRect(); return r.width > 0 && r.top < 38; }})()")
-            self.assertTrue(visible, f"Split mode: #{tier1_id} must stay visible on Tier 1")
-        self.assertTrue(self.js("(() => { const m = document.querySelector('#manage').getBoundingClientRect(); const vg = document.querySelector('#versionGroup').getBoundingClientRect(); return m.right <= vg.right + 1 && m.left >= vg.left - 1; })()"), "Split mode: #manage must stay inside #versionGroup bounds")
+        # Pane-header inline controls: A in Pane A .pane-head, B in Pane B .pane-head.
+        for needed, side in (("compareToggle", None), ("swapBtn", None), ("versionA", "left"), ("manage", "left"), ("scenarioA", "left"), ("sceneA", "left"), ("versionB", "right"), ("syncToggle", "right"), ("scenarioB", "right"), ("sceneB", "right")):
+            visible = self.js(f"(() => {{ const e = document.querySelector('#{needed}'); if (!e) return false; const r = e.getBoundingClientRect(); if (!(r.width > 0 && r.height > 0 && r.top >= 38)) return false; const side = {json.dumps(side)}; if (!side) return true; const head = e.closest('.pane[data-pane=\"' + side + '\"] .pane-head'); return !!head; }})()")
+            self.assertTrue(visible, f"Split mode: #{needed} must be visible ({'inside Pane ' + side + ' .pane-head' if side else 'on Tier 2'})")
+        self.assertTrue(self.js("(() => { const m = document.querySelector('#manage').getBoundingClientRect(); const nav = document.querySelector('#manage').closest('.pane-nav').getBoundingClientRect(); return m.right <= nav.right + 1 && m.left >= nav.left - 1; })()"), "Split mode: #manage must stay inside Pane A .pane-nav bounds")
+        self.assertEqual(sp["syncToggleWidth"] >= 20, True, f"Split mode: #syncToggle icon visible width: {sp['syncToggleWidth']}")
 
         self.runner.set_viewport(1440, 900)
         time.sleep(0.4)
         sp1440 = self._assert_two_tier_clean("1440x900 split")
-        self.assertEqual(sp1440["versionAMaxWidth"], "220px", f"1440 split #versionA max-width (Tier 1): {sp1440['versionAMaxWidth']}")
-        self.assertEqual(sp1440["versionBMaxWidth"], "200px", f"1440 split #versionB max-width (Tier 2 #compareGroup): {sp1440['versionBMaxWidth']}")
-        self.assertTrue(self.js("(() => { const vg = document.querySelector('#versionGroup'); const va = document.querySelector('#versionA'); return !!vg && !!va && vg.contains(va) && vg.contains(document.querySelector('#manage')) && document.querySelector('#compareGroup').contains(document.querySelector('#versionB')) && !document.querySelector('#compareGroup').contains(va); })()"), "Split mode at 1440: #versionA/#manage stay in Tier 1 #versionGroup while #versionB lives in Tier 2 #compareGroup")
+        self.assertEqual(sp1440["versionAMaxWidth"], "220px", f"1440 split #versionA max-width: {sp1440['versionAMaxWidth']}")
+        self.assertEqual(sp1440["versionBMaxWidth"], "220px", f"1440 split #versionB max-width: {sp1440['versionBMaxWidth']}")
+        self.assertTrue(self.js("(() => { const va = document.querySelector('#versionA'); const vb = document.querySelector('#versionB'); const mg = document.querySelector('#manage'); const sy = document.querySelector('#syncToggle'); const ha = document.querySelector('.pane[data-pane=\"left\"] .pane-head'); const hb = document.querySelector('.pane[data-pane=\"right\"] .pane-head'); return !!(va && vb && mg && sy && ha && hb && ha.contains(va) && ha.contains(mg) && hb.contains(vb) && hb.contains(sy) && !document.querySelector('#compareGroup').contains(vb) && !document.querySelector('#compareGroup').contains(sy)); })()"), "Split mode at 1440: #versionA/#manage live in Pane A .pane-head and #versionB/#syncToggle live in Pane B .pane-head")
         self._click_selector("#notesToggle")
         self.wait_for("(() => " + JS_TOP + ".drawerOpen)()")
         time.sleep(0.4)
@@ -3779,11 +3798,10 @@ class BrowserE2E(unittest.TestCase):
         self.js("(() => window.ProtobenchI18n.setLocale('en'))()")
         self.wait_for("(() => " + JS_TOP + ".i18n.locale === 'en')()")
         en = self.js(self.JS_TIER_GEOM)
-        self.assertEqual(en["scenarioLabel"], "Scenario")
-        self.assertEqual(en["pageLabel"], "Page")
+        self.assertEqual(self.js("(() => { const a = document.querySelector('#scenarioA'); const b = document.querySelector('#sceneA'); return [a ? a.getAttribute('aria-label') : '', b ? b.getAttribute('aria-label') : '']; })()"), ["Scenario A", "Page A"])
         self.assertEqual(en["markersText"], "Pins")
         self.assertNotEqual(en["markersTextDisplay"], "none", "en Pins label must stay visible")
-        self.assertEqual(en["manageTitle"], "Versions")
+        self.assertEqual(en["manageTitle"], "Version Manager")
         self.assertEqual(en["paletteTitle"], "Command Palette")
         self.assertEqual(en["paletteLabelText"], "Command Palette…", f"commandBarLabel (en): {en['paletteLabelText']!r}")
         self.assertEqual(en["paletteHintText"], "Ctrl+Shift+K", f"en palette hint: {en['paletteHintText']!r}")
@@ -3913,7 +3931,7 @@ class BrowserE2E(unittest.TestCase):
         self._reload_fresh()
         self._select_option("versionA", "v3")
         self.wait_for("(() => { const s = " + JS_TOP + "; return s.ready && s.versionA === 'v3' ? s : null; })()")
-        self._select_option("scenario", "normal")
+        self._select_option("scenarioA", "normal")
         self.wait_for("(() => { const s = " + JS_TOP + "; return s.scenario === 'normal' && s.ready ? s : null; })()")
         time.sleep(0.25)
 
@@ -4074,7 +4092,7 @@ class BrowserE2E(unittest.TestCase):
         self._reload_fresh()
         self._select_option("versionA", "v3")
         self.wait_for("(() => { const s = " + JS_TOP + "; return s.ready && s.versionA === 'v3' ? s : null; })()")
-        self._select_option("scenario", "normal")
+        self._select_option("scenarioA", "normal")
         self.wait_for("(() => { const s = " + JS_TOP + "; return s.scenario === 'normal' && s.ready ? s : null; })()")
         time.sleep(0.25)
 
@@ -4161,7 +4179,7 @@ class BrowserE2E(unittest.TestCase):
         self._reload_fresh()
         self._select_option("versionA", "v3")
         self.wait_for("(() => { const s = " + JS_TOP + "; return s.ready && s.versionA === 'v3' ? s : null; })()")
-        self._select_option("scenario", "normal")
+        self._select_option("scenarioA", "normal")
         self.wait_for("(() => { const s = " + JS_TOP + "; return s.scenario === 'normal' && s.ready ? s : null; })()")
         time.sleep(0.3)
 
@@ -4655,7 +4673,7 @@ class BrowserE2E(unittest.TestCase):
         self._reload_fresh()
         self._select_option("versionA", "v3")
         self.wait_for("(() => { const s = " + JS_TOP + "; return s.ready && s.versionA === 'v3' ? s : null; })()", timeout=15)
-        self._select_option("scenario", "normal")
+        self._select_option("scenarioA", "normal")
         self.wait_for("(() => { const s = " + JS_TOP + "; return s.scenario === 'normal' && s.ready ? s : null; })()", timeout=15)
         self._click_selector("#notesToggle")
         self.wait_for("(() => " + JS_TOP + ".drawerOpen)()")
@@ -4980,16 +4998,17 @@ class BrowserE2E(unittest.TestCase):
       const mappedRight = el ? fr.left + el.right * (fr.width / offW) : null;
       const mappedMidY = el ? fr.top + ((el.top + el.bottom) / 2) * (fr.height / offH) : null;
       const groups = Array.from(document.querySelectorAll('#connectorLayer .connector-group')).map(g => {
-        const p = g.querySelector('.connector-path');
-        const d = p ? p.getAttribute('d') : '';
+        const path = g.querySelector('.connector-path');
+        const d = path ? path.getAttribute('d') : '';
         const nums = d && d.match(/[-\d.]+/g) ? d.match(/[-\d.]+/g).map(Number) : [];
-        const dots = Array.from(g.querySelectorAll('.connector-dot')).map(c => ({ cx: Number(c.getAttribute('cx')), cy: Number(c.getAttribute('cy')) }));
-        return { noteId: g.getAttribute('data-note-id'), status: g.getAttribute('data-status'), d, nums, dots };
+        const dots = Array.from(g.querySelectorAll('.connector-dot')).map(c => ({ cx: Number(c.getAttribute('cx')), cy: Number(c.getAttribute('cy')), card: c.classList.contains('connector-dot-card'), side: c.getAttribute('data-pane-side') || null }));
+        const paths = Array.from(g.querySelectorAll('.connector-path')).map(p => ({ side: p.getAttribute('data-pane-side') || null, d: p.getAttribute('d') || '', nums: (p.getAttribute('d') || '').match(/[-\d.]+/g) ? (p.getAttribute('d') || '').match(/[-\d.]+/g).map(Number) : [] }));
+        return { noteId: g.getAttribute('data-note-id'), status: g.getAttribute('data-status'), dual: g.getAttribute('data-dual'), d, nums, dots, paths };
       });
       return {
         present: true,
         versionA: document.querySelector('#versionA') ? document.querySelector('#versionA').value : null,
-        scenario: document.querySelector('#scenario') ? document.querySelector('#scenario').value : null,
+        scenario: document.querySelector('#scenarioA') ? document.querySelector('#scenarioA').value : null,
         dock: document.querySelector('#stageShell') ? document.querySelector('#stageShell').dataset.simDock : null,
         demo: (() => { try { return win.ProtobenchDemo ? win.ProtobenchDemo.current() : null; } catch (e) { return null; } })(),
         boxes, el, frameBox, mappedRight, mappedMidY, groups,
@@ -5089,8 +5108,12 @@ class BrowserE2E(unittest.TestCase):
         self.assertLess(x1, x2, f"{label}: connector must run element (left) -> card (right): {conn['d']}")
         self.assertGreater(x2 - x1, 6, f"{label}: connector must have horizontal span: {conn['nums']}")
         self.assertEqual(len(conn["dots"]), 2, f"{label}: connector needs two terminal dots: {conn['dots']}")
-        self.assertAlmostEqual(conn["dots"][0]["cx"], x1, delta=0.6)
-        self.assertAlmostEqual(conn["dots"][1]["cx"], x2, delta=0.6)
+        origin_dots = [d for d in conn["dots"] if not d.get("card")]
+        card_dots = [d for d in conn["dots"] if d.get("card")]
+        self.assertEqual(len(origin_dots), 1, f"{label}: one origin dot: {conn['dots']}")
+        self.assertEqual(len(card_dots), 1, f"{label}: one shared card endpoint dot: {conn['dots']}")
+        self.assertAlmostEqual(origin_dots[0]["cx"], x1, delta=0.6)
+        self.assertAlmostEqual(card_dots[0]["cx"], x2, delta=0.6)
         # x1 starts at the mapped (scaled) right edge / mid height of the anchor.
         self.assertIsNotNone(st["mappedRight"], f"{label}: mapped anchor right missing")
         self.assertAlmostEqual(x1, st["mappedRight"], delta=2.5,
@@ -5148,9 +5171,13 @@ class BrowserE2E(unittest.TestCase):
                          f"{label}: 标记 (#markersToggle) must be ON")
 
         # --- THE FIRST NOTE CLICK AFTER RELOAD (no other note clicks before) --
+        # Flipped resolved-note UX: a note resolved in v2 points forward to v2
+        # (never back to v1 where it was raised). A note without a resolvable
+        # resolvedInVersion falls back to its own version (v1).
         self._click_selector('#notes > li[data-note-id="note-demo-001"] .note-jump')
+        exp_version = "v2" if resolved_in == "v2" else "v1"
         st = self._assert_note_pin_and_connector(
-            "note-demo-001", "btn-new-task", "v1", "normal", "resolved", label)
+            "note-demo-001", "btn-new-task", exp_version, "normal", "resolved", label)
         self.assertEqual(st["dock"], dock, f"{label}: dock position: {st['dock']}")
         self.assertEqual(st["demo"]["page"], "inbox", f"{label}: demo route: {st['demo']}")
         self.assertEqual(st["demo"]["section"], "all", f"{label}: demo route: {st['demo']}")
@@ -5184,11 +5211,12 @@ class BrowserE2E(unittest.TestCase):
         self.wait_for("(() => { const s = " + JS_TOP + "; return !s.onlyCurrent && s.cardIds.length === 4 ? s : null; })()", timeout=6)
 
         chain = [
-            ("note-demo-001", "btn-new-task", "v1", "normal", "resolved", "jump 1: v1 inbox"),
+            # Resolved in v2 -> forward to its resolving version v2.
+            ("note-demo-001", "btn-new-task", "v2", "normal", "resolved", "jump 1: v2 inbox (resolved-in)"),
             ("note-demo-002", "btn-new-task", "v2", "crowded", "open", "jump 2: v2 crowded"),
             ("note-demo-003", "card-rel-2", "v2", "normal", "open", "jump 3: v2 board"),
             ("note-demo-004", "setting-shortcut-nav", "v2", "normal", "deferred", "jump 4: v2 settings"),
-            ("note-demo-001", "btn-new-task", "v1", "normal", "resolved", "jump 5: back to v1"),
+            ("note-demo-001", "btn-new-task", "v2", "normal", "resolved", "jump 5: back to v2 resolved"),
         ]
         for note_id, anchor_id, version, scenario, status, label in chain:
             self._click_note_card_jump(note_id)
@@ -5211,7 +5239,7 @@ class BrowserE2E(unittest.TestCase):
                          "v3 inbox/all: no v2 notes sit on this route, so no connectors either")
         # Scene -> settings/shortcuts: note-demo-004 (v2 deferred) carries forward
         # onto v3 and pins on its surviving data-pb-id (exactIdOnly path).
-        self.js("(() => { const sel = document.querySelector('#scene'); const opt = Array.from(sel.options).find(o => o.dataset.page === 'settings' && o.dataset.section === 'shortcuts'); sel.value = opt.value; sel.dispatchEvent(new Event('change', { bubbles: true })); return true; })()")
+        self.js("(() => { const sel = document.querySelector('#sceneA'); const opt = Array.from(sel.options).find(o => o.dataset.page === 'settings' && o.dataset.section === 'shortcuts'); sel.value = opt.value; sel.dispatchEvent(new Event('change', { bubbles: true })); return true; })()")
         self.js("(() => { const c = document.querySelector('#notes > li[data-note-id=\"note-demo-004\"]'); if (c) c.scrollIntoView({ block: 'center' }); return true; })()")
         st = self._assert_note_pin_and_connector("note-demo-004", "setting-shortcut-nav", "v3", "normal", "deferred", "jump 6: v3 settings")
         self.assertEqual(st["demo"]["page"], "settings", f"jump 6: v3 demo route: {st['demo']}")
@@ -5221,6 +5249,355 @@ class BrowserE2E(unittest.TestCase):
         self.assertEqual(sorted(g["noteId"] for g in st["groups"]), ["note-demo-004"],
                          f"jump 6: v3 settings connector set: {st['groups']}")
         self.assert_no_errors("test_42 first-click cross-version note markers + connectors")
+
+    # ======================================================================
+    # 43. Clean note cards + target element name appended to .note-scene.
+    # ======================================================================
+    def test_43_clean_note_cards_and_element_name_in_note_scene(self):
+        self._reload_fresh()
+        self._click_selector("#notesToggle")
+        self.wait_for("(() => " + JS_TOP + ".drawerOpen)()")
+        self._click_selector("#onlyCurrent")
+        self.wait_for("(() => { const s = " + JS_TOP + "; return !s.onlyCurrent && s.cardIds.length === 4 ? s : null; })()")
+        # Zero .context-chips / .ctx-chip / visual-context rows rendered inside note cards.
+        cards = self.js("""(() => ({
+          chips: document.querySelectorAll('#notes .context-chips, #notes .ctx-chip, #notes .swatch').length,
+          scenes: Array.from(document.querySelectorAll('#notes > li.note')).map(li => ({
+            id: li.dataset.noteId,
+            scene: li.querySelector('.note-scene') ? li.querySelector('.note-scene').textContent : null,
+          })),
+        }))()""")
+        self.assertEqual(cards["chips"], 0, f"note cards must not render visual-context chips: {cards}")
+        scenes = {c["id"]: c["scene"] for c in cards["scenes"]}
+        # Target element name is appended to the location line; never duplicated.
+        for nid, scene in scenes.items():
+            self.assertIsNotNone(scene, f"{nid}: .note-scene missing")
+        self.assertEqual(scenes["note-demo-001"], "日常工作流 · 收件箱 · 全部任务 · 新建任务", f"note-demo-001 location line: {scenes}")
+        self.assertEqual(scenes["note-demo-003"], "日常工作流 · 发布看板 · 里程碑 · 发布卡片：退款回调幂等补丁", f"note-demo-003 location line: {scenes}")
+        self.assertEqual(scenes["note-demo-004"], "日常工作流 · 工作区设置 · 快捷键 · 快捷键：上下移动", f"note-demo-004 location line: {scenes}")
+        # Never duplicate the element label if `scene` already carries it.
+        for nid, scene in scenes.items():
+            if scene and "新建任务" in scene:
+                self.assertEqual(scene.count("新建任务"), 1, f"{nid}: element name duplicated: {scene}")
+        # Full visual context stays intact in feedback.json on disk (SSOT).
+        disk = read_feedback(self.feedback_path)
+        sample = next(n for n in disk["notes"] if n["id"] == "note-demo-001")
+        self.assertIn("rect", sample["anchor"])
+        self.assertIn("styles", sample["anchor"])
+        self.assertEqual(sample["viewport"]["preset"], "1440x900")
+        self.assertEqual(sample["state"]["page"], "inbox")
+        # ...and still reaches the Markdown export (AI-facing data untouched).
+        code, md, err = self._run_cli_export_md()
+        self.assertEqual(code, 0, err)
+        self.assertIn("### Visual context", md)
+        self.assertIn("新建任务", md)
+        self.assertIn("fontSize", md)
+        self.assert_no_errors("test_43 clean note cards + element name")
+
+    def _run_cli_export_md(self):
+        env = os.environ.copy()
+        env["PYTHONUTF8"] = "1"
+        env["PYTHONDONTWRITEBYTECODE"] = "1"
+        proc = subprocess.run(
+            [sys.executable, str(CLI), "export-md", str(self.copy)],
+            cwd=str(REPO_ROOT), stdout=subprocess.PIPE, stderr=subprocess.PIPE, env=env, timeout=60,
+        )
+        return proc.returncode, proc.stdout.decode("utf-8", errors="replace"), proc.stderr.decode("utf-8", errors="replace")
+
+    # ======================================================================
+    # 44. Flipped resolved-note click + 回看 v(N-1) + 对比 v(N-1)↔vN +
+    #     cross-version skip (v1 -> v3) + cross-page relocated note.
+    # ======================================================================
+    def _write_notes_variant(self, mutate):
+        shipped = json.loads((EXAMPLE / "feedback.json").read_text(encoding="utf-8"))
+        mutate(shipped)
+        self.feedback_path.write_text(json.dumps(shipped, ensure_ascii=False, indent=2), encoding="utf-8")
+
+    def test_44_flipped_resolved_click_compare_and_skip_version(self):
+        # --- (a) shipped note-demo-001: v1, resolvedInVersion v2 -------------
+        self._reload_fresh()
+        self.wait_for("(() => { const s = " + JS_TOP + "; return s.ready && s.versionA === 'v3' ? s : null; })()", timeout=15)
+        self._click_selector("#notesToggle")
+        self.wait_for("(() => " + JS_TOP + ".drawerOpen)()")
+        self._click_selector("#onlyCurrent")
+        self.wait_for("(() => { const s = " + JS_TOP + "; return !s.onlyCurrent && s.cardIds.length === 4 ? s : null; })()")
+        # Card body click jumps forward to resolving version v2.
+        self._click_selector('#notes > li[data-note-id="note-demo-001"] .note-jump')
+        self.wait_for("(() => { const s = " + JS_TOP + "; return s.ready && s.versionA === 'v2' ? s : null; })()", timeout=15)
+        callout = self.js("""(() => { const li = document.querySelector('#notes > li[data-note-id="note-demo-001"]');
+          const c = li ? li.querySelector('.resolution-callout') : null; if (!c) return null;
+          return { tag: (c.querySelector('.res-ver-tag') || {}).textContent || '',
+                   prev: (c.querySelector('.res-prev') || {}).textContent || '',
+                   cmp: (c.querySelector('.res-compare') || {}).textContent || '',
+                   jumps: Array.from(c.querySelectorAll('.res-jump')).map(b => b.textContent) }; })()""")
+        self.assertEqual(callout["tag"].strip(), "解决于 v2", f"resolved-in pill: {callout}")
+        self.assertEqual(callout["prev"], "回看 v1", f"view previous button: {callout}")
+        self.assertEqual(callout["cmp"], "对比 v1↔v2", f"compare button: {callout}")
+        self.assertEqual(callout["jumps"], ["回看 v1", "对比 v1↔v2"], f"only N-1 / compare-N-1↔N actions offered: {callout}")
+        # 回看 v1 jumps back to v1.
+        self._click_selector('#notes > li[data-note-id="note-demo-001"] .res-prev')
+        self.wait_for("(() => { const s = " + JS_TOP + "; return s.ready && s.versionA === 'v1' ? s : null; })()", timeout=15)
+        self.assertFalse(self.js("(" + JS_TOP + ").split"), "回看 v1 must stay single-pane")
+        # Back to v2 via card click, then 对比 v1↔v2 -> Split Compare A=v2, B=v1.
+        self._click_selector('#notes > li[data-note-id="note-demo-001"] .note-jump')
+        self.wait_for("(() => { const s = " + JS_TOP + "; return s.ready && s.versionA === 'v2' && !s.split ? s : null; })()", timeout=15)
+        self._click_selector('#notes > li[data-note-id="note-demo-001"] .res-compare')
+        self.wait_for("(() => { const s = " + JS_TOP + "; return s.split && s.ready && s.rightReady && s.versionA === 'v2' && s.rightVersion === 'v1' ? s : null; })()", timeout=15)
+        self.wait_for("(() => { const d = " + JS_DEMO + "; return d.state.page === 'inbox' ? d : null; })()", timeout=8)
+        self.assert_no_errors("test_44a shipped resolved note")
+
+        # --- (b) synthesized skip-version note: v1, resolvedInVersion v3 ----
+        def mutate_skip(fb):
+            for n in fb["notes"]:
+                if n["id"] == "note-demo-001":
+                    n["resolution"]["resolvedInVersion"] = "v3"
+                    n["resolution"]["summary"] = "v3 重新设计后修复"
+                    n["resolution"]["by"] = "agent"
+        self._write_notes_variant(mutate_skip)
+        self._reload_fresh()
+        self.wait_for("(() => { const s = " + JS_TOP + "; return s.ready && s.versionA === 'v3' ? s : null; })()", timeout=15)
+        self._click_selector("#notesToggle")
+        self.wait_for("(() => " + JS_TOP + ".drawerOpen)()")
+        self._click_selector("#onlyCurrent")
+        self.wait_for("(() => { const s = " + JS_TOP + "; return !s.onlyCurrent && s.cardIds.length === 4 ? s : null; })()")
+        callout = self.js("""(() => { const li = document.querySelector('#notes > li[data-note-id="note-demo-001"]');
+          const c = li ? li.querySelector('.resolution-callout') : null; if (!c) return null;
+          return { tag: (c.querySelector('.res-ver-tag') || {}).textContent || '',
+                   jumps: Array.from(c.querySelectorAll('.res-jump')).map(b => b.textContent) }; })()""")
+        self.assertIn("解决于 v3", callout["tag"], callout)
+        self.assertEqual(callout["jumps"], ["回看 v2", "对比 v2↔v3"], f"skip-version note must offer N-1 (v2) controls only, never v1: {callout}")
+        self.assertFalse(any("v1" in j for j in callout["jumps"]), f"no jump back to born version v1: {callout}")
+        # Clicking 对比 v2↔v3 enters Split Compare with A=v3, B=v2.
+        self._click_selector('#notes > li[data-note-id="note-demo-001"] .res-compare')
+        self.wait_for("(() => { const s = " + JS_TOP + "; return s.split && s.rightReady && s.versionA === 'v3' && s.rightVersion === 'v2' ? s : null; })()", timeout=15)
+        self.assert_no_errors("test_44b skip-version resolved note")
+
+        # --- (c) synthesized cross-page relocation: resolvedState board/milestones ---
+        def mutate_move(fb):
+            for n in fb["notes"]:
+                if n["id"] == "note-demo-001":
+                    n["resolution"]["resolvedInVersion"] = "v2"
+                    n["resolution"]["resolvedState"] = {"page": "board", "section": "release"}
+        self._write_notes_variant(mutate_move)
+        self._reload_fresh()
+        self.wait_for("(() => { const s = " + JS_TOP + "; return s.ready && s.versionA === 'v3' ? s : null; })()", timeout=15)
+        self._click_selector("#notesToggle")
+        self.wait_for("(() => " + JS_TOP + ".drawerOpen)()")
+        self._click_selector("#onlyCurrent")
+        self.wait_for("(() => { const s = " + JS_TOP + "; return !s.onlyCurrent && s.cardIds.length === 4 ? s : null; })()")
+        moved = self.js("""(() => { const li = document.querySelector('#notes > li[data-note-id="note-demo-001"]');
+          const c = li ? li.querySelector('.resolution-callout .res-moved-tag') : null;
+          return c ? { text: c.textContent, title: c.title } : null; })()""")
+        self.assertIsNotNone(moved, "relocated resolved note must render the move-hint tag in .resolution-callout")
+        self.assertIn("v2", moved["text"], f"move-hint mentions target version: {moved}")
+        self.assertTrue(moved["text"].startswith("v2 移至「"), f"move-hint wording: {moved}")
+        self._click_selector('#notes > li[data-note-id="note-demo-001"] .note-jump')
+        self.wait_for("(() => { const s = " + JS_TOP + "; return s.ready && s.versionA === 'v2' && s.demo ? s : null; })()", timeout=15)
+        self.wait_for("(() => { const d = " + JS_DEMO + "; return d.state.page === 'board' && d.state.section === 'release' ? d : null; })()", timeout=10)
+        self.assert_no_errors("test_44c relocated resolved note")
+
+    # ======================================================================
+    # 45. Pane-header inline controls + independent split scenario/page.
+    # ======================================================================
+    def test_45_pane_header_controls_and_independent_split_scenario_page(self):
+        self._reload_fresh()
+        self.wait_for("(() => { const s = " + JS_TOP + "; return s.ready && s.versionA === 'v3' ? s : null; })()", timeout=15)
+        # Single-pane: Pane A .pane-head carries A badge, #versionA, #manage, #scenarioA, #sceneA.
+        geo = self.js("""(() => {
+          const head = document.querySelector('#panes .pane[data-pane="left"] .pane-head');
+          if (!head) return null;
+          const ids = Array.from(head.querySelectorAll('#versionA, #manage, #scenarioA, #sceneA')).map(e => e.id);
+          const topHas = ['versionA', 'manage', 'scenarioA', 'sceneA', 'versionGroup', 'routeGroup'].filter(id => document.querySelector('#topbar #' + id));
+          return { ids: ids.sort(), topHas, nav: !!head.querySelector('.pane-nav') };
+        })()""")
+        self.assertIsNotNone(geo, "Pane A .pane-head missing")
+        self.assertEqual(geo["ids"], ["manage", "scenarioA", "sceneA", "versionA"], f"Pane A header controls: {geo}")
+        self.assertEqual(geo["topHas"], [], f"legacy topbar controls must be gone: {geo}")
+
+        # Enter Split Compare (smart pairing: v3 vs v2) and verify Pane B header controls.
+        self._click_selector("#compareToggle")
+        self.wait_for("(() => { const s = " + JS_TOP + "; return s.split && s.ready && s.rightReady ? s : null; })()", timeout=15)
+        st = self.js(JS_TOP)
+        self.assertEqual(st["versionA"], "v3", "starting on latest pairs with previous")
+        self.assertEqual(st["rightVersion"], "v2", "smart default pairing: v3 vs v2")
+        head_b = self.js("""(() => {
+          const head = document.querySelector('#panes .pane[data-pane="right"] .pane-head');
+          if (!head) return null;
+          const ids = Array.from(head.querySelectorAll('#versionB, #syncToggle, #scenarioB, #sceneB')).map(e => e.id);
+          const topHas = ['versionB', 'syncToggle', 'scenarioB', 'sceneB'].filter(id => document.querySelector('#topbar #' + id));
+          return { ids: ids.sort(), topHas };
+        })()""")
+        self.assertEqual(head_b["ids"], ["scenarioB", "sceneB", "syncToggle", "versionB"], f"Pane B header controls: {head_b}")
+        self.assertEqual(head_b["topHas"], [], f"Pane B controls must not sit in the topbar: {head_b}")
+
+        # Turn Sync OFF via #syncToggle (in Pane B header).
+        self._click_selector("#syncToggle")
+        self.wait_for("(() => document.querySelector('#syncToggle').getAttribute('aria-pressed') === 'false')()")
+        # Change Pane B scenario + page only.
+        self._select_option("scenarioB", "crowded")
+        self.wait_for("(() => { const srcs = Array.from(document.querySelectorAll('#panes .pane iframe')).map(f => decodeURIComponent(f.src)); return srcs.length === 2 && srcs[0].indexOf('scenario=normal') >= 0 && srcs[1].indexOf('scenario=crowded') >= 0; })()", timeout=15)
+        self.js("(() => { const sel = document.querySelector('#sceneB'); const opt = Array.from(sel.options).find(o => o.dataset.page === 'board'); sel.value = opt.value; sel.dispatchEvent(new Event('change', { bubbles: true })); return true; })()")
+        self.wait_for("(() => { const s = " + JS_TOP + "; return s.rightDemo && s.rightDemo.page === 'board' && s.demo && s.demo.page === 'inbox' ? s : null; })()", timeout=10)
+        time.sleep(0.35)
+        st = self.js(JS_TOP)
+        self.assertEqual((st["demo"]["page"], st["scenario"]), ("inbox", "normal"), f"Pane A must stay untouched (sync OFF): {st['demo']} {st['scenario']}")
+        self.assertEqual((st["rightDemo"]["page"], st["rightVersion"]), ("board", "v2"))
+        # And the reverse: changing #scenarioA / #sceneA touches ONLY Pane A.
+        self._select_option("scenarioA", "empty")
+        self.wait_for("(() => { const srcs = Array.from(document.querySelectorAll('#panes .pane iframe')).map(f => decodeURIComponent(f.src)); return srcs.length === 2 && srcs[0].indexOf('scenario=empty') >= 0 && srcs[1].indexOf('scenario=crowded') >= 0; })()", timeout=15)
+        self.assert_no_errors("test_45 pane header controls")
+
+    # ======================================================================
+    # 46. Smart default A/B pairing: latest->prev, historical->latest.
+    # ======================================================================
+    def test_46_smart_default_ab_pairing(self):
+        self._reload_fresh()
+        self.wait_for("(() => { const s = " + JS_TOP + "; return s.ready && s.versionA === 'v3' ? s : null; })()", timeout=15)
+        # On latest (v3) -> Split Compare pairs v3 (A) vs v2 (B).
+        self._click_selector("#compareToggle")
+        self.wait_for("(() => { const s = " + JS_TOP + "; return s.split && s.rightReady && s.versionA === 'v3' && s.rightVersion === 'v2' ? s : null; })()", timeout=15)
+        # Exit split, switch to historical v1 -> Split Compare pairs v1 (A) vs v3 (B).
+        self._click_selector("#compareToggle")
+        self.wait_for("(() => !" + JS_TOP + ".split)()")
+        time.sleep(0.3)
+        self._select_option("versionA", "v1")
+        self.wait_for("(() => { const s = " + JS_TOP + "; return s.ready && s.versionA === 'v1' ? s : null; })()", timeout=15)
+        self._click_selector("#compareToggle")
+        self.wait_for("(() => { const s = " + JS_TOP + "; return s.split && s.rightReady && s.versionA === 'v1' && s.rightVersion === 'v3' ? s : null; })()", timeout=15)
+        self.assert_no_errors("test_46 smart pairing")
+
+    # ======================================================================
+    # 47. Dual Bezier connectors in Split Compare + single-pane only curve.
+    # ======================================================================
+    def test_47_dual_bezier_connectors_in_split_compare(self):
+        # note-demo-002 (v2, crowded, btn-new-task): present in BOTH v3 and v2 (carried-forward open).
+        self._reload_fresh()
+        self.wait_for("(() => { const s = " + JS_TOP + "; return s.ready && s.versionA === 'v3' ? s : null; })()", timeout=15)
+        self._click_selector("#compareToggle")
+        self.wait_for("(() => { const s = " + JS_TOP + "; return s.split && s.ready && s.rightReady && s.versionA === 'v3' && s.rightVersion === 'v2' ? s : null; })()", timeout=15)
+        self._select_option("scenarioA", "crowded")
+        self.wait_for("(() => { const srcs = Array.from(document.querySelectorAll('#panes .pane iframe')).map(f => f.src); return srcs.length === 2 && srcs.every(s => s.indexOf('scenario=crowded') >= 0); })()", timeout=15)
+        self._click_selector("#notesToggle")
+        self.wait_for("(() => " + JS_TOP + ".drawerOpen)()")
+        self._click_selector('#filters .chip[data-filter="all"]')
+        # Wait until note-demo-002's dual connector group is drawn with two curves.
+        self.wait_for("(() => { const c = " + self.JS_CONNECTORS + "; const g = c.groups.find(x => x.noteId === 'note-demo-002'); return g && g.paths && g.paths.length === 2 ? c : null; })()", timeout=12)
+        g = next(x for x in self._connectors()["groups"] if x["noteId"] == "note-demo-002")
+        sides = sorted(p["side"] for p in g["paths"])
+        self.assertEqual(sides, ["left", "right"], f"dual curves must come from Pane A and Pane B: {g['paths']}")
+        for p in g["paths"]:
+            self.assertIn("C", p["d"], f"cubic Bezier: {p}")
+            self.assertEqual(len(p["nums"]), 8, f"8 cubic Bezier numbers: {p['nums']}")
+        # Both curves converge on the SAME shared card endpoint (x2, y2).
+        ends = {(p["nums"][6], p["nums"][7]) for p in g["paths"]}
+        self.assertEqual(len(ends), 1, f"dual curves must converge on one shared card endpoint: {ends}")
+        card_dots = [d for d in g["dots"] if d.get("card")]
+        self.assertEqual(len(card_dots), 1, f"one shared endpoint dot: {g['dots']}")
+        self.assertEqual(len([d for d in g["dots"] if not d.get("card")]), 2, f"two origin dots: {g['dots']}")
+        # Hovering the card highlights BOTH curves (data-active=true).
+        self.js("(() => { const li = document.querySelector('#notes > li[data-note-id=\"note-demo-002\"]'); li.dispatchEvent(new MouseEvent('mouseenter', { bubbles: false })); return true; })()")
+        self.wait_for("(() => { const c = " + self.JS_CONNECTORS + "; const g = c.groups.find(x => x.noteId === 'note-demo-002'); return g && g.active === 'true' ? c : null; })()", timeout=4)
+        act = self.js("""(() => { const g = document.querySelector('#connectorLayer .connector-group[data-note-id="note-demo-002"]');
+          return Array.from(g.querySelectorAll('.connector-path')).map(p => ({ side: p.getAttribute('data-pane-side'), opacity: parseFloat(getComputedStyle(p).opacity), sw: parseFloat(getComputedStyle(p).strokeWidth) })); })()""")
+        self.assertEqual(len(act), 2, act)
+        for curve in act:
+            self.assertGreater(curve["opacity"], 0.9, f"hovered dual curve must light up ({curve})")
+            self.assertGreater(curve["sw"], 2, f"hovered dual curve thickens ({curve})")
+        self.js("(() => { const li = document.querySelector('#notes > li[data-note-id=\"note-demo-002\"]'); li.dispatchEvent(new MouseEvent('mouseleave', { bubbles: false })); return true; })()")
+        self.wait_for("(() => { const c = " + self.JS_CONNECTORS + "; const g = c.groups.find(x => x.noteId === 'note-demo-002'); return g && g.active === 'false' ? c : null; })()", timeout=4)
+
+        # --- single-pane visibility: an element that exists on only ONE pane -----
+        # Fixture: note-demo-001 becomes an open v2 note on inbox/all (btn-new-task).
+        # With A = v2 inbox and B = v2 settings (Sync OFF), btn-new-task only exists
+        # in Pane A -> ONLY ONE curve (data-pane-side="left"), zero phantom on B.
+        def mutate_single(fb):
+            for n in fb["notes"]:
+                if n["id"] == "note-demo-001":
+                    n["status"] = "open"
+                    n["resolution"] = None
+                    n["version"] = "v2"
+        self._write_notes_variant(mutate_single)
+        self._reload_fresh()
+        self.wait_for("(() => { const s = " + JS_TOP + "; return s.ready && s.versionA === 'v3' ? s : null; })()", timeout=15)
+        self._click_selector("#compareToggle")
+        self.wait_for("(() => { const s = " + JS_TOP + "; return s.split && s.rightReady && s.versionA === 'v3' && s.rightVersion === 'v2' ? s : null; })()", timeout=15)
+        self._select_option("scenarioA", "normal")
+        self.wait_for("(() => { const srcs = Array.from(document.querySelectorAll('#panes .pane iframe')).map(f => f.src); return srcs.length === 2 && srcs.every(s => s.indexOf('scenario=normal') >= 0); })()", timeout=15)
+        self._click_selector("#syncToggle")
+        self.wait_for("(() => document.querySelector('#syncToggle').getAttribute('aria-pressed') === 'false')()")
+        self._click_selector("#notesToggle")
+        self.wait_for("(() => " + JS_TOP + ".drawerOpen)()")
+        self._click_selector('#filters .chip[data-filter="all"]')
+        # Put Pane A on v2 at inbox/all (normal) where note-demo-001's target lives.
+        self._select_option("versionA", "v2")
+        self.wait_for("(() => { const s = " + JS_TOP + "; return s.ready && s.versionA === 'v2' && s.rightDemo ? s : null; })()", timeout=15)
+        self.js("(() => { const sel = document.querySelector('#sceneA'); const opt = Array.from(sel.options).find(o => o.dataset.page === 'inbox'); sel.value = opt.value; sel.dispatchEvent(new Event('change', { bubbles: true })); return true; })()")
+        self.wait_for("(() => { const s = " + JS_TOP + "; return s.demo && s.demo.page === 'inbox' ? s : null; })()", timeout=8)
+        self.wait_for("(() => { const c = " + self.JS_CONNECTORS + "; const g = c.groups.find(x => x.noteId === 'note-demo-001'); return g && g.paths && g.paths.length >= 1 ? c : null; })()", timeout=12)
+        # Move Pane B to settings (btn-new-task is not on settings) -> only Pane A's curve remains.
+        self.js("(() => { const sel = document.querySelector('#sceneB'); const opt = Array.from(sel.options).find(o => o.dataset.page === 'settings'); sel.value = opt.value; sel.dispatchEvent(new Event('change', { bubbles: true })); return true; })()")
+        self.wait_for("(() => { const s = " + JS_TOP + "; return s.rightDemo && s.rightDemo.page === 'settings' ? s : null; })()", timeout=10)
+        self.wait_for("(() => { const c = " + self.JS_CONNECTORS + "; const g = c.groups.find(x => x.noteId === 'note-demo-001'); return g && g.paths && g.paths.length === 1 ? c : null; })()", timeout=8)
+        g1 = next(x for x in self._connectors()["groups"] if x["noteId"] == "note-demo-001")
+        self.assertEqual([p["side"] for p in g1["paths"]], ["left"], f"single-pane element draws only Pane A curve: {g1['paths']}")
+        self.assert_no_errors("test_47 dual bezier connectors")
+
+    # ======================================================================
+    # 48. Pane headers stay free of notice clutter on scenario fallback + route notices.
+    # ======================================================================
+    def test_48_pane_header_has_no_notice_clutter_on_fallback_or_notices(self):
+        # Temp config: v1 lacks the crowded/empty scenarios and declares `notices`
+        # on a route. Selecting crowded on v1 must silently fall back to its default
+        # scenario with ZERO notice badges / popover anywhere in the shell.
+        cfg_path = self.copy / "protobench.config.js"
+        cfg = json.loads(cfg_path.read_text(encoding="utf-8").split("window.ProtobenchConfig = ", 1)[1].rsplit(";", 1)[0])
+        for v in cfg["versions"]:
+            if v["id"] == "v1":
+                v["scenarios"] = {"normal": v["scenarios"]["normal"]}
+                v["notices"] = {"board": "v1 只有基础看板占位，其余页面以 v2/v3 为准。", "inbox": "Adds inline grouping"}
+        cfg_path.write_text(
+            "window.ProtobenchConfig = " + json.dumps(cfg, ensure_ascii=False, indent=2) + ";\n",
+            encoding="utf-8",
+        )
+        self._reload_fresh()
+        self.wait_for("(() => { const s = " + JS_TOP + "; return s.ready && s.versionA === 'v3' ? s : null; })()", timeout=15)
+        self._select_option("scenarioA", "crowded")
+        self.wait_for("(() => { const s = " + JS_TOP + "; return s.scenario === 'crowded' && s.ready ? s : null; })()", timeout=15)
+        self._click_selector("#compareToggle")
+        self.wait_for("(() => { const s = " + JS_TOP + "; return s.split && s.rightReady && s.versionA === 'v3' && s.rightVersion === 'v2' ? s : null; })()", timeout=15)
+        self._select_option("versionB", "v1")
+        # v1 lacks crowded -> silent fallback to its default scenario (normal).
+        self.wait_for(
+            "(() => { const s = " + JS_TOP + "; return s.rightReady && s.rightVersion === 'v1' && s.rightScenario === 'normal' ? s : null; })()",
+            timeout=15,
+        )
+        self.assertEqual(self.js("(() => { const s = " + JS_TOP + "; return s.rightVersion + ':' + s.rightScenario; })()"), "v1:normal")
+        self.assertEqual(self.js("(() => { const f = document.querySelector('#panes .pane[data-pane=\"right\"] iframe'); return f ? f.src.indexOf('scenario=normal') >= 0 : false; })()"), True)
+        # No notice button, no notice/fallback chip, no popover element anywhere.
+        self.assertEqual(self.js("(() => document.querySelectorAll('.notice-btn, .chip-badge.notice, .chip-badge.fallback, #paneNoticePopover, .pane-notice-popover').length)()"), 0)
+        right_meta = self.js("(() => { const m = document.querySelector('#panes .pane[data-pane=\"right\"] .pane-head .pane-meta'); return m ? m.textContent : ''; })()")
+        self.assertNotIn("情景已回退", right_meta)
+        self.assertNotIn("提示", right_meta)
+        # Hovering/focusing the version select must not materialize any popover.
+        self.js("(() => { const v = document.querySelector('#versionB'); v.dispatchEvent(new MouseEvent('mouseenter', { bubbles: false })); v.dispatchEvent(new FocusEvent('focus')); return true; })()")
+        time.sleep(0.2)
+        self.assertEqual(self.js("(() => document.querySelectorAll('#paneNoticePopover, .pane-notice-popover, .notice-btn, .chip-badge.notice').length)()"), 0)
+        # Single-pane v1 board route with a configured notice still renders zero notice UI.
+        self._click_selector("#compareToggle")
+        self.wait_for("(() => !" + JS_TOP + ".split)()")
+        time.sleep(0.3)
+        self._select_option("versionA", "v1")
+        self.wait_for("(() => { const s = " + JS_TOP + "; return s.ready && s.versionA === 'v1' ? s : null; })()", timeout=15)
+        self._select_option("scenarioA", "normal")
+        self.wait_for("(() => { const s = " + JS_TOP + "; return s.scenario === 'normal' && s.ready ? s : null; })()", timeout=15)
+        self.js("(() => { const sel = document.querySelector('#sceneA'); const opt = Array.from(sel.options).find(o => o.dataset.page === 'board'); sel.value = opt.value; sel.dispatchEvent(new Event('change', { bubbles: true })); return true; })()")
+        self.wait_for("(() => { const s = " + JS_TOP + "; return s.demo && s.demo.page === 'board' ? s : null; })()", timeout=10)
+        self.assertEqual(self.js("(() => document.querySelectorAll('.notice-btn, .chip-badge.notice, .chip-badge.fallback, #paneNoticePopover, .pane-notice-popover').length)()"), 0)
+        left_meta = self.js("(() => { const m = document.querySelector('#panes .pane[data-pane=\"left\"] .pane-head .pane-meta'); return m ? m.textContent : ''; })()")
+        self.assertNotIn("基础看板", left_meta)
+        console_errors, page_errors = self.assert_no_errors("test_48 no notice clutter")
+        self.assertEqual(console_errors, [])
+        self.assertEqual(page_errors, [])
 
 if __name__ == "__main__":
     unittest.main(verbosity=2)

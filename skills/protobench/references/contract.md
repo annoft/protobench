@@ -34,7 +34,7 @@ The six immutable shell files are:
 | --- | --- |
 | `index.html` | Workbench shell document; carries the guardrail `<meta name="protobench-shell" content="protobench-v1">` |
 | `workbench.css` | Workbench chrome styling |
-| `workbench.js` | Workbench chrome: version/scenario/page navigation, Split Compare, viewport presets, note list, status filters, Copy/Export Markdown |
+| `workbench.js` | Workbench chrome: pane-header version/scenario/page controls, Split Compare with dual Bezier connectors, viewport presets, note list, status filters, Copy/Export Markdown |
 | `bridge.js` | Bridge loaded by each version; talks to `window.ProtobenchDemo` |
 | `snapshots.js` | Verifies a version's files against `versions[].digest` (SHA-256) before UI-driven snapshot removal |
 | `serve.py` | Local HTTP server that persists annotations into `feedback.json` |
@@ -45,7 +45,7 @@ The six immutable shell files are:
 - Each `versions/vN/index.html` loads `<script src="../../bridge.js"></script>` **after** its own markup and script (last script on the page), so the bridge can wrap `window.ProtobenchDemo` once it is defined. A `defer` attribute is also fine as long as `bridge.js` loads after the demo script.
 - A version should also open standalone in a browser (direct `file://` or via `serve`) with a zero-JS static fallback: it renders meaningful markup without JavaScript; JavaScript adds interactivity. In standalone mode the bridge detects `parent === window` and does nothing.
 - The shell document always contains the guardrail meta tag; `clean` refuses to delete a folder that lacks it.
-- Workbench notes: the shell exposes version navigation, Split Compare (A/B with swap and synchronized scenario/page), viewport presets, Annotate Mode plus a compact top-bar trigger-modifier selector (`Shift` / `Alt` / `Ctrl` / `Toggle only`, synced with prefs and the Command Palette), the notes list with status filters, and a Command Palette. The Notes drawer keeps its bottom-pinned footer bar (`storage` status + `Copy MD` / `Export MD` / `Export JSON` / `Refresh`) below the scrolling note list. Its filter row carries the **Relevant to version** chip (`#onlyCurrent`, ON by default: a note is relevant to a version when raised there, resolved there, or carried forward from an earlier version while still `open`/`deferred`/reworked — notes already settled in an earlier version are hidden; uncheck to see the full archive) and **Visible on page only** (`#onlyVisible`, OFF by default: keeps only notes whose clipped target rect is currently in the demo viewport). Carried-forward note cards show a `from vN` badge. Visible notes draw live curved SVG Bezier connectors (`#connectorLayer`) from their demo element's right edge to their drawer card's left edge (status-colored; hover a card to spotlight its curve and dim siblings; cleared when the drawer is closed, pins are off, or a dialog is open). The Add note dialog shows only the location chip, note text and Save; the Edit dialog adds the status picker, shows Resolution summary + Resolved in version only when `resolved`, Deferral reason only when `deferred` (cleared when back to `open`), and offers direct Delete plus `+ Add another note here`. When served over HTTP it persists everything to `feedback.json`; opened via `file://` it falls back to browser storage (and offers a local folder sync where supported).
+- Workbench notes: Version, Version Manager, Scenario, and Page controls live in each pane header (`#versionA` / `#manage` / `#scenarioA` / `#sceneA` in Pane A; `#versionB` / `#syncToggle` / `#scenarioB` / `#sceneB` in Pane B). Split Compare supports A/B swap, synchronized scenario/page when Sync is ON, independent scenario/page adjustments when Sync is OFF, and smart default pairings (latest vs previous on latest; historical vs latest on history). The shell also exposes viewport presets, Annotate Mode with a compact trigger-modifier selector (`Shift` / `Alt` / `Ctrl` / `Toggle only`, synced with prefs and the Command Palette), status-filtered notes, and a Command Palette. Note cards deliberately omit `.context-chips`; visual context remains captured in `feedback.json` and `export-md`. Clicking a `resolved` note jumps to its `resolvedInVersion` (`vN`), where green controls offer `View v(N-1)` / `Compare v(N-1)↔vN`. Resolved notes may also carry `resolution.resolvedState` for cross-page/section moves. The Notes drawer keeps its bottom-pinned footer (`storage` status + `Copy MD` / `Export MD` / `Export JSON` / `Refresh`) below the list; its filter row carries **Relevant to version** (`#onlyCurrent`, ON by default: raised there, resolved there, or carried forward while `open`/`deferred`/reworked — notes settled in an earlier version stay hidden) and **Visible on page only** (`#onlyVisible`, OFF by default: clipped target rect currently in the demo viewport). Carried-forward cards show `from vN`. Split Compare renders dual status-colored SVG Bezier connectors from demo elements to drawer cards: both pane A and pane B when both contain the element, only the matching pane when deleted/added/relocated, including optional `resolvedState` cross-page moves. Hovering a card spotlights its curves and dims siblings; connectors clear when the drawer closes, pins are off, or a dialog opens. The Add dialog shows location chip, note text, and Save; Edit adds the status picker, shows Resolution summary + Resolved in version only for `resolved` (plus optional moved-to route), Deferral reason only for `deferred` (cleared back to `open`), and direct Delete plus `+ Add another note here`. HTTP persists to `feedback.json`; `file://` falls back to browser storage where supported.
 
 ## 2. `protobench.config.js`
 
@@ -91,7 +91,6 @@ window.ProtobenchConfig = {
       "label": "v1 — Baseline",
       "entry": "index.html",
       "aliases": {},
-      "notices": {},
       "scenarios": { "normal": "Normal", "crowded": "Crowded", "empty": "Empty" },
       "files": ["index.html", "styles.css", "app.js"],
       "digest": "<sha256 hex written by protobench digest --write>"
@@ -101,7 +100,6 @@ window.ProtobenchConfig = {
       "label": "v2 — Denser inbox",
       "entry": "index.html",
       "aliases": {},
-      "notices": { "inbox": "Adds inline grouping" },
       "scenarios": { "normal": "Normal", "crowded": "Crowded" },
       "files": ["index.html", "styles.css", "app.js"],
       "digest": null
@@ -144,7 +142,7 @@ window.ProtobenchConfig = {
 | `entry` | string | Entry HTML relative to `versions/<id>/` (default `index.html`). |
 | `file` | string | Optional full path relative to `<proto-dir>` (e.g. `versions/v2/index.html`); accepted alongside or instead of `entry`. |
 | `aliases` | object | Route aliases for this version, e.g. `{ "tasks": "inbox" }` maps the legacy section/page name `tasks` to the catalog id `inbox` so old notes still resolve. A value of `null` hides that entry in this version. |
-| `notices` | object | Per-route notices keyed by `page` or `page/section`, e.g. `{ "inbox": "Adds inline grouping" }`. Shown in the workbench for that route. |
+| `notices` | object | Optional informational metadata only (tolerated in existing configs; the workbench renders no notice UI for it). |
 | `scenarios` | object \| null | Scenario map for this version (`{ "normal": "Normal" }`). Omit to inherit the global `scenarios`; `null` means no scenarios. |
 | `files` | string[] | Files (relative to `versions/<id>/`) covered by the digest. |
 | `digest` | string \| null | SHA-256 over `[[name, text], …]` for `files` (same algorithm as `snapshots.js`), written by `protobench digest <dir> --write`; `null` until computed. |
@@ -413,7 +411,7 @@ Single source of truth on disk for every review note. Only the workbench (`serve
 | `text` | The reviewer's comment. |
 | `state` | JSON snapshot returned by `ProtobenchDemo.current()` at annotation time; replayed through `restore(state)` when jumping back. |
 | `anchor` | Visual/structural context captured automatically (see section 4). Legacy notes written with `target`/`visual`/`comment`/`page`/`section` are normalized to this shape on load. |
-| `resolution` | `null` while `open`; otherwise `{ summary, resolvedInVersion, resolvedAt, by }`. |
+| `resolution` | `null` while `open`; otherwise `{ summary, resolvedInVersion, resolvedAt, by, resolvedState? }`. `resolvedState` is optional `{ page, section? }` for a cross-page/section relocation. |
 
 ### Status machine
 
@@ -433,7 +431,7 @@ Single source of truth on disk for every review note. Only the workbench (`serve
 | `resolved` | Addressed in a specific version; `resolution.summary` explains what changed. | object |
 | `deferred` | Intentionally not implemented now; `resolution.summary` explains why / when. | object |
 
-`resolution` fields: `summary` (Agent revision summary or deferral reason), `resolvedInVersion` (`"vN"`, or `null`/omitted for deferrals outside a version), `resolvedAt` (ISO-8601 UTC), `by` (`"agent"` or `"user"`). `resolve --status resolved|deferred` **requires** a non-empty `--summary` (the command exits with an error otherwise); `resolve --status open` clears `resolution` back to `null` unless `--summary` is passed, in which case the explanatory record is kept.
+`resolution` fields: `summary` (Agent revision summary or deferral reason), `resolvedInVersion` (`"vN"`, or `null`/omitted for deferrals outside a version), `resolvedAt` (ISO-8601 UTC), `by` (`"agent"` or `"user"`), and optional `resolvedState` (`{ "page": "...", "section": "..." }` or just `{ "page": "..." }`) when an element moved to a different page/section; `export-md` and `handoff --json` include it. `resolve --status resolved|deferred` **requires** a non-empty `--summary`; `resolve --status open` clears `resolution` back to `null`.
 
 `notes` and `export-md` never rewrite `feedback.json`; only `resolve` and the served workbench do. `export-md` renders Markdown on demand and never stores it.
 
@@ -516,9 +514,9 @@ The default `_screenshots/` destination lives inside the workbench root (already
 
 Lists review notes from `feedback.json`. Default `--status all`. `--version` filters by the version the note was created against. `--json` prints the filtered raw v2 JSON for scripts; the default output is a human-readable per-note summary (status, scene, target, text, resolution).
 
-### `resolve <dir> <note-id> --status resolved|deferred|open [--summary "..."] [--in-version vN] [--by agent|user]`
+### `resolve <dir> <note-id> --status resolved|deferred|open [--summary "..."] [--in-version vN] [--resolved-route page[/section]] [--by agent|user]`
 
-Changes a note's status and writes `updatedAt` plus the `resolution` object (`summary`, `resolvedInVersion`, `resolvedAt`, `by`). `--summary` is required (non-empty) when setting `resolved` or `deferred`; the command exits with an error otherwise. `--in-version` sets `resolvedInVersion` (e.g. `v2`, otherwise `null`); `--by` defaults to `agent`. `--status open` reopens the note: `resolution` is cleared to `null` unless `--summary` is supplied, in which case the explanatory resolution record is kept.
+Changes a note's status and writes `updatedAt` plus the `resolution` object (`summary`, `resolvedInVersion`, `resolvedAt`, `by`, and optional `resolvedState`). `--summary` is required (non-empty) for `resolved`/`deferred`. `--in-version` sets `resolvedInVersion` (default `null`); `--by` defaults to `agent`. With `--status resolved`, optional `--resolved-route <page[/section]>` records `resolvedState` (`{page}` or `{page, section}`); without it, any existing `resolvedState` is preserved. `--status open` clears `resolution` to `null` (and `--resolved-route` is only valid on `resolved`).
 
 ### `export-md <dir> [--status all|open|resolved|deferred] [--version vN] [--out -|<path>]`
 
