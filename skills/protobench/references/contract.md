@@ -411,7 +411,7 @@ Single source of truth on disk for every review note. Only the workbench (`serve
 | `text` | The reviewer's comment. |
 | `state` | JSON snapshot returned by `ProtobenchDemo.current()` at annotation time; replayed through `restore(state)` when jumping back. |
 | `anchor` | Visual/structural context captured automatically (see section 4). Legacy notes written with `target`/`visual`/`comment`/`page`/`section` are normalized to this shape on load. |
-| `resolution` | `null` while `open`; otherwise `{ summary, resolvedInVersion, resolvedAt, by, resolvedState? }`. `resolvedState` is optional `{ page, section? }` for a cross-page/section relocation. |
+| `resolution` | `null` while `open`; otherwise `{ summary, resolvedInVersion, resolvedAt, by, resolvedState? }`. `resolvedState` is optional `{ page, section?, ...customState }` for a cross-page/section relocation; custom interactive state keys (`drawerOpen`, `selectedId`, `filter`, `loggedIn`, …) are preserved as bounded plain JSON and restored together with the route when the resolved note is clicked. |
 
 ### Status machine
 
@@ -431,7 +431,7 @@ Single source of truth on disk for every review note. Only the workbench (`serve
 | `resolved` | Addressed in a specific version; `resolution.summary` explains what changed. | object |
 | `deferred` | Intentionally not implemented now; `resolution.summary` explains why / when. | object |
 
-`resolution` fields: `summary` (Agent revision summary or deferral reason), `resolvedInVersion` (`"vN"`, or `null`/omitted for deferrals outside a version), `resolvedAt` (ISO-8601 UTC), `by` (`"agent"` or `"user"`), and optional `resolvedState` (`{ "page": "...", "section": "..." }` or just `{ "page": "..." }`) when an element moved to a different page/section; `export-md` and `handoff --json` include it. `resolve --status resolved|deferred` **requires** a non-empty `--summary`; `resolve --status open` clears `resolution` back to `null`.
+`resolution` fields: `summary` (Agent revision summary or deferral reason), `resolvedInVersion` (`"vN"`, or `null`/omitted for deferrals outside a version), `resolvedAt` (ISO-8601 UTC), `by` (`"agent"` or `"user"`), and optional `resolvedState` (`{ "page": "...", "section": "..." }` or just `{ "page": "..." }`, plus any custom plain-JSON interactive state keys such as `drawerOpen` / `selectedId` / `filter` / `loggedIn`, safely bounded and stripped of forbidden keys) when an element moved to a different page/section; `export-md` and `handoff --json` include it (extra keys render as a `Resolved state` line). `resolve --status resolved|deferred` **requires** a non-empty `--summary`; `resolve --status open` clears `resolution` back to `null`.
 
 `notes` and `export-md` never rewrite `feedback.json`; only `resolve` and the served workbench do. `export-md` renders Markdown on demand and never stores it.
 

@@ -960,6 +960,9 @@
 
   // Optional `resolvedState` / `resolvedRoute` record where the element moved
   // when resolved (e.g. relocated to another page in the resolving version).
+  // `resolvedState` may carry ANY valid custom interactive state keys
+  // (drawerOpen, selectedId, filter, loggedIn, ...) besides page/section;
+  // sanitizeState keeps them all within its depth/size bounds.
   function normalizeResolution(raw) {
     if (!raw || typeof raw !== 'object' || Array.isArray(raw)) return null;
     const summary = typeof raw.summary === 'string' ? raw.summary.slice(0, RES_MAX) : '';
@@ -969,7 +972,7 @@
     const out = { summary, resolvedInVersion, resolvedAt, by };
     if (raw.resolvedState && typeof raw.resolvedState === 'object' && !Array.isArray(raw.resolvedState)) {
       const st = sanitizeState(raw.resolvedState);
-      if (st && (st.page || st.section)) out.resolvedState = st;
+      if (st && Object.keys(st).length) out.resolvedState = st;
     }
     if (!out.resolvedState && typeof raw.resolvedRoute === 'string' && raw.resolvedRoute.trim()) {
       const st = parseResolvedRoute(raw.resolvedRoute);
@@ -1242,10 +1245,25 @@
   function noteCountFor(id) {
     return feedback.notes.filter(n => n.version === id).length;
   }
-  // State a resolved note points at on its resolving version: the recorded
-  // resolvedState (element may have moved page) else the note's own state.
+  // State a resolved note points at on its resolving version: the note's own
+  // captured state MERGED with the recorded resolvedState as override, so a
+  // cross-page move (page/section in resolvedState) keeps the note's custom
+  // interactive state (drawerOpen / selectedId / filter / loggedIn / ...)
+  // unless resolvedState overrides it explicitly.
   function resolvedTargetStateFor(note) {
-    return note?.resolution?.resolvedState || note?.state || null;
+    const base = note?.state && typeof note.state === 'object' && !Array.isArray(note.state) ? note.state : null;
+    const override = note?.resolution?.resolvedState;
+    if (!override || typeof override !== 'object' || Array.isArray(override) || !Object.keys(override).length) {
+      return base || null;
+    }
+    const merged = { ...(base || {}), ...override };
+    // A recorded page change without its own section invalidates the note's
+    // old section (it belongs to the old page and must not leak across pages).
+    if (typeof override.page === 'string' && override.page && base && base.page !== override.page
+        && !(typeof override.section === 'string' && override.section)) {
+      delete merged.section;
+    }
+    return sanitizeState(merged) || base || null;
   }
   // Index of a version in availableVersions() (oldest -> newest), or -1.
   function versionAvailableIndex(verId) {
@@ -1871,6 +1889,11 @@
     pane.lastState = null;
     pane.pendingNote = opts.note || null;
     pane.pendingCanvas = opts.canvas || null;
+    // The queued route carries the full target state (page/section plus custom
+    // interactive keys); the ready handler prefers it over the pending note's
+    // raw state, so pendingNote restores the merged state, never just the bare
+    // route. Do NOT synthesize a pendingCanvas from it: canvas-only restores
+    // locate with an anchor and would scroll the iframe.
     pane.pendingRoute = opts.route || null;
     pane.status = 'loading';
     pane.markerLayout = new Map();
@@ -2787,16 +2810,21 @@
         pane.pendingRoute = null;
         pane.navigation++;
         if (pending) {
-          // A pending note normally locates at its own state; when an explicit
-          // route was queued too (e.g. a resolved note whose element moved to
-          // another page), locate the note's anchor on that route instead.
-          const locateState = pendingRoute
-            ? (sanitizeState(pendingRoute) || pending.state || { page: '', section: '' })
-            : (pending.state || { page: '', section: '' });
+          // A pending note normally locates at the state the shell queued for
+          // it (pendingCanvas.state, e.g. the resolved target state merged
+          // with the note's custom interactive state); when an explicit route
+          // was queued too, use that merged route state, then the pending
+          // canvas state, and only finally the note's own raw state.
+          const locateState = sanitizeState(pendingRoute)
+            || sanitizeState(canvas?.state)
+            || sanitizeState(pending.state)
+            || { page: '', section: '' };
           pane.lastState = locateState;
           pane.lastRoute = JSON.stringify([locateState.page, locateState.section || '']);
           sendToPane(pane, { type: 'locate', state: locateState, anchor: pending.anchor || {}, navigation: pane.navigation });
         } else if (canvas) {
+          pane.lastState = sanitizeState(canvas.state) || { page: '', section: '' };
+          pane.lastRoute = JSON.stringify([pane.lastState.page, pane.lastState.section || '']);
           sendToPane(pane, { type: 'locate', state: canvas.state || { page: '', section: '' }, anchor: canvas.anchor || {}, navigation: pane.navigation });
         } else if (pendingRoute) {
           const targetState = sanitizeState(pendingRoute) || { page: '', section: '' };
@@ -3351,9 +3379,14 @@
   /* ---- jump-back ---- */
   function locateInPane(pane, state, anchor) {
     if (!pane?.ready || !pane.frameWin) return false;
+    // The bridge forwards this state to the demo's restore(state); keep the
+    // full sanitized object (page/section + custom interactive keys) so the
+    // located pane is restored to the exact recorded UI state.
+    const target = sanitizeState(state) || { page: '', section: '' };
     pane.navigation++;
-    pane.lastRoute = JSON.stringify([state?.page, state?.section]);
-    sendToPane(pane, { type: 'locate', state: state || { page: '', section: '' }, anchor: anchor || {}, navigation: pane.navigation });
+    pane.lastState = target;
+    pane.lastRoute = JSON.stringify([target.page, target.section || '']);
+    sendToPane(pane, { type: 'locate', state: target, anchor: anchor || {}, navigation: pane.navigation });
     pane.stage.scrollTo(0, 0);
     return true;
   }

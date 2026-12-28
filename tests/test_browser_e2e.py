@@ -5599,5 +5599,124 @@ class BrowserE2E(unittest.TestCase):
         self.assertEqual(console_errors, [])
         self.assertEqual(page_errors, [])
 
+    # ======================================================================
+    # 49. Resolved-note jump preserves custom interactive state from note.state
+    #     while applying resolution.resolvedState overrides (cross-version
+    #     reload path) and restores the merged state on same-version locate.
+    # ======================================================================
+    def test_49_resolved_note_preserves_interactive_state(self):
+        def demo_state():
+            return self.js("(() => { const f = document.querySelector('#panes .pane[data-pane=\"left\"] iframe'); "
+                           "return f && f.contentWindow && f.contentWindow.ProtobenchDemo ? "
+                           "f.contentWindow.ProtobenchDemo.current() : null; })()")
+
+        def demo_dom():
+            return self.js(r"""(() => { const f = document.querySelector('#panes .pane[data-pane="left"] iframe');
+              const d = f && f.contentWindow ? f.contentWindow.document : null; if (!d) return null;
+              const active = d.querySelector('#tpFilters .tp-chip.active');
+              return { bodyPage: d.body.getAttribute('data-pb-page'), bodySection: d.body.getAttribute('data-pb-section'),
+                       activeFilter: active ? active.getAttribute('data-filter') : null,
+                       search: d.querySelector('#tpSearch') ? d.querySelector('#tpSearch').value : null,
+                       drawerHidden: d.querySelector('#tpDrawer') ? d.querySelector('#tpDrawer').hidden : null }; })()""")
+
+        shipped = (EXAMPLE / "feedback.json").read_text(encoding="utf-8")
+        try:
+            # --- (a) cross-version reload: note.state carries custom interactive
+            #     keys; resolvedState overrides ONLY page -> stale section cleared.
+            def mutate_cross(fb):
+                for n in fb["notes"]:
+                    if n["id"] == "note-demo-001":
+                        n["state"] = {"page": "inbox", "section": "all", "selectedId": "task-102",
+                                      "filter": "todo", "searchQuery": "导出", "drawerOpen": True}
+                        n["resolution"]["resolvedInVersion"] = "v2"
+                        n["resolution"]["resolvedState"] = {"page": "board"}
+
+            self._write_notes_variant(mutate_cross)
+            self._reload_fresh()
+            self.wait_for("(() => { const s = " + JS_TOP + "; return s.ready && s.versionA === 'v3' ? s : null; })()", timeout=15)
+            self._click_selector("#notesToggle")
+            self.wait_for("(() => " + JS_TOP + ".drawerOpen)()")
+            self._click_selector("#onlyCurrent")
+            self.wait_for("(() => { const s = " + JS_TOP + "; return !s.onlyCurrent && s.cardIds.length === 4 ? s : null; })()")
+            # Cold card jump: v3 -> v2 reload path (placeNoteInPane needsLoad).
+            self._click_selector('#notes > li[data-note-id="note-demo-001"] .note-jump')
+            self.wait_for("(() => { const s = " + JS_TOP + "; return s.ready && s.versionA === 'v2' && s.demo ? s : null; })()", timeout=15)
+            # v2 restore() calls go('board', ...) which sets section='release'; the
+            # recorded note section 'all' must NOT leak onto the new page.
+            self.wait_for("(() => { const f = document.querySelector('#panes .pane[data-pane=\"left\"] iframe'); "
+                          "const d = f && f.contentWindow && f.contentWindow.ProtobenchDemo ? f.contentWindow.ProtobenchDemo.current() : null; "
+                          "return d && d.page === 'board' && d.filter === 'todo' && d.searchQuery === '导出' ? d : null; })()", timeout=10)
+            st = demo_state()
+            self.assertEqual(st["page"], "board", f"resolvedState page override must apply: {st}")
+            self.assertEqual(st["section"], "release", f"stale note section must be cleared on page move, demo default applies: {st}")
+            self.assertEqual(st["filter"], "todo", f"note.state custom interactive key filter must be preserved: {st}")
+            self.assertEqual(st["searchQuery"], "导出", f"note.state custom interactive key searchQuery must be preserved: {st}")
+            self.assertEqual(st["selectedId"], "task-102", f"note.state custom interactive key selectedId must be preserved: {st}")
+            self.assertEqual(st["drawerOpen"], True, f"note.state custom interactive key drawerOpen must be preserved: {st}")
+            dom = demo_dom()
+            self.assertEqual(dom["bodyPage"], "board", f"iframe body route: {dom}")
+            self.assertEqual(dom["bodySection"], "release", f"iframe body route: {dom}")
+            self.assertEqual(dom["activeFilter"], "todo", f"iframe DOM must reflect restored filter chip: {dom}")
+            self.assertEqual(dom["search"], "导出", f"iframe DOM must reflect restored search input: {dom}")
+            self.assertEqual(dom["drawerHidden"], False, f"iframe DOM must show the restored open drawer: {dom}")
+            # --- (b) same-version locate path: mutate the demo's interactive state
+            #     (NOT page/section), click the same resolved card again -> the
+            #     merged target state (note.state + resolvedState) is restored via
+            #     locateInPane without a reload.
+            self.js("""(() => { const f = document.querySelector('#panes .pane[data-pane="left"] iframe');
+              const w = f.contentWindow; const d = w.document;
+              const chip = d.querySelector('#tpFilters .tp-chip[data-filter="done"]'); if (chip) chip.click();
+              const inp = d.querySelector('#tpSearch'); if (inp) { inp.value = '不存在-xyz'; inp.dispatchEvent(new w.Event('input', { bubbles: true })); }
+              return true; })()""")
+            self.wait_for("(() => { const f = document.querySelector('#panes .pane[data-pane=\"left\"] iframe'); "
+                          "const d = f.contentWindow.ProtobenchDemo.current(); return d.filter === 'done' && d.searchQuery === '不存在-xyz' ? d : null; })()", timeout=6)
+            self._click_selector('#notes > li[data-note-id="note-demo-001"] .note-jump')
+            self.wait_for("(() => { const f = document.querySelector('#panes .pane[data-pane=\"left\"] iframe'); "
+                          "const d = f.contentWindow.ProtobenchDemo.current(); "
+                          "return d.page === 'board' && d.filter === 'todo' && d.searchQuery === '导出' && d.selectedId === 'task-102' && d.drawerOpen === true ? d : null; })()", timeout=10)
+            st2 = demo_state()
+            self.assertEqual(st2["page"], "board", f"same-version locate must restore merged page: {st2}")
+            self.assertEqual(st2["section"], "release", f"same-version locate must restore merged section: {st2}")
+            self.assertEqual(st2["filter"], "todo", f"same-version locate must restore custom filter: {st2}")
+            self.assertEqual(st2["searchQuery"], "导出", f"same-version locate must restore custom searchQuery: {st2}")
+            self.assertEqual(st2["selectedId"], "task-102", f"same-version locate must restore custom selectedId: {st2}")
+            self.assertEqual(st2["drawerOpen"], True, f"same-version locate must restore custom drawerOpen: {st2}")
+            self.assertEqual(st2, st, "locate must reproduce the same merged interactive state as the reload path")
+
+            # --- (c) resolvedState overriding page AND section plus one custom
+            #     key: explicit override wins, other note.state keys are kept.
+            def mutate_cross_section(fb):
+                for n in fb["notes"]:
+                    if n["id"] == "note-demo-001":
+                        n["state"] = {"page": "inbox", "section": "all", "selectedId": "task-103",
+                                      "filter": "doing", "searchQuery": "支付", "drawerOpen": False}
+                        n["resolution"]["resolvedInVersion"] = "v2"
+                        n["resolution"]["resolvedState"] = {"page": "board", "section": "release", "filter": "blocked"}
+
+            self._write_notes_variant(mutate_cross_section)
+            self._reload_fresh()
+            self.wait_for("(() => { const s = " + JS_TOP + "; return s.ready && s.versionA === 'v3' ? s : null; })()", timeout=15)
+            self._click_selector("#notesToggle")
+            self.wait_for("(() => " + JS_TOP + ".drawerOpen)()")
+            self._click_selector("#onlyCurrent")
+            self.wait_for("(() => { const s = " + JS_TOP + "; return !s.onlyCurrent && s.cardIds.length === 4 ? s : null; })()")
+            self._click_selector('#notes > li[data-note-id="note-demo-001"] .note-jump')
+            self.wait_for("(() => { const s = " + JS_TOP + "; return s.ready && s.versionA === 'v2' && s.demo ? s : null; })()", timeout=15)
+            self.wait_for("(() => { const f = document.querySelector('#panes .pane[data-pane=\"left\"] iframe'); "
+                          "const d = f && f.contentWindow && f.contentWindow.ProtobenchDemo ? f.contentWindow.ProtobenchDemo.current() : null; "
+                          "return d && d.page === 'board' && d.filter === 'blocked' && d.selectedId === 'task-103' ? d : null; })()", timeout=10)
+            st3 = demo_state()
+            self.assertEqual(st3["page"], "board", f"resolvedState page override: {st3}")
+            self.assertEqual(st3["section"], "release", f"resolvedState section override: {st3}")
+            self.assertEqual(st3["filter"], "blocked", f"resolvedState custom key must override note.state filter: {st3}")
+            self.assertEqual(st3["selectedId"], "task-103", f"non-overridden note.state key must survive: {st3}")
+            self.assertEqual(st3["searchQuery"], "支付", f"non-overridden note.state key must survive: {st3}")
+            self.assertEqual(bool(st3["drawerOpen"]), False, f"non-overridden note.state key must survive: {st3}")
+            self.assert_no_errors("test_49 resolved note preserves interactive state")
+        finally:
+            # Always restore the shipped fixture byte-for-byte (never leave a
+            # mutated feedback.json in the temp copy).
+            self.feedback_path.write_text(shipped, encoding="utf-8")
+
 if __name__ == "__main__":
     unittest.main(verbosity=2)

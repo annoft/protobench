@@ -226,6 +226,208 @@ class ShellParityTests(unittest.TestCase):
 
 
 # ---------------------------------------------------------------------------
+# 1b. v1.1.1 version parity between serve.py and the CLI implementation
+# ---------------------------------------------------------------------------
+def _load_standalone_serve_py():
+    """Import ``skills/protobench/assets/shell/serve.py`` as a module.
+
+    The module is safe to import: its file paths default to the skill assets
+    dir and it only binds a port inside ``main()``.
+    """
+    import importlib.util
+
+    spec = importlib.util.spec_from_file_location("pb_standalone_serve_py", SHELL_DIR / "serve.py")
+    module = importlib.util.module_from_spec(spec)
+    spec.loader.exec_module(module)
+    return module
+
+
+class VersionParityTests(unittest.TestCase):
+    """serve.py and protobench.py must advertise the same tool version."""
+
+    def test_serve_version_matches_protobench_version(self):
+        serve = _load_standalone_serve_py()
+        self.assertEqual(serve.VERSION, pb.__version__,
+                         "serve.py VERSION drifted from protobench.py __version__")
+        self.assertEqual(pb.__version__, "1.1.1")
+        self.assertEqual(serve.VERSION, "1.1.1")
+
+    def test_health_docstrings_document_the_same_version(self):
+        serve_src = (SHELL_DIR / "serve.py").read_text(encoding="utf-8")
+        cli_src = (SCRIPTS_DIR / "protobench.py").read_text(encoding="utf-8")
+        self.assertIn(f'"version": "{pb.__version__}"', serve_src,
+                      "serve.py /api/health docstring must document the current version")
+        self.assertIn(f'"version": "{pb.__version__}"', cli_src,
+                      "protobench.py /api/health docstring must document the current version")
+        # The stale 1.0.0/1.1.0 tuple must be gone from serve.py's health line.
+        self.assertNotIn('"version": "1.0.0"', serve_src)
+        self.assertNotIn('VERSION = "1.0.0"', serve_src)
+
+
+class ResolvedStateNormalizationTests(unittest.TestCase):
+    """resolution.resolvedState keeps page/section AND custom interactive keys."""
+
+    CUSTOM_STATE = {
+        "page": "board", "section": "release",
+        "drawerOpen": True, "selectedId": "task-3", "filter": "todo",
+        "loggedIn": False, "searchQuery": "退款",
+    }
+
+    def _raw(self, resolved_state=None, note_state=None, **res_extra):
+        resolution = {
+            "summary": "已修复", "resolvedInVersion": "v2",
+            "resolvedAt": "2026-01-02T00:00:00.000Z", "by": "agent",
+        }
+        if resolved_state is not None:
+            resolution["resolvedState"] = resolved_state
+        resolution.update(res_extra)
+        return {
+            "schemaVersion": 2, "projectId": "norm-proto",
+            "notes": [{
+                "id": "note-custom", "status": "resolved",
+                "createdAt": "2026-01-01T00:00:00.000Z", "updatedAt": "2026-01-02T00:00:00.000Z",
+                "version": "v1", "scenario": "normal", "scene": "s",
+                "state": note_state or {"page": "inbox", "section": "all", "drawerOpen": True},
+                "anchor": {"noteId": "btn", "tag": "button"},
+                "text": "自定义状态批注", "resolution": resolution,
+            }],
+        }
+
+    def test_protobench_normalize_feedback_preserves_custom_resolved_state_keys(self):
+        out = pb.normalize_feedback(self._raw(self.CUSTOM_STATE))
+        res = out["notes"][0]["resolution"]
+        self.assertEqual(res["resolvedState"], self.CUSTOM_STATE,
+                         "protobench.normalize_feedback must keep every valid resolvedState key")
+
+    def test_protobench_normalize_feedback_strips_forbidden_and_bounds_state(self):
+        dirty = {
+            "page": "board", "drawerOpen": True,
+            "__proto__": {"polluted": True}, "constructor": "evil", "prototype": [1],
+            "nested": {"a": {"b": {"c": {"d": {"e": {"f": "too deep"}}}}}},
+            "big": "x" * 5000, "list": list(range(100)),
+        }
+        out = pb.normalize_feedback(self._raw(dirty))
+        state = out["notes"][0]["resolution"]["resolvedState"]
+        self.assertEqual(state["page"], "board")
+        self.assertIs(state["drawerOpen"], True)
+        for bad in ("__proto__", "constructor", "prototype"):
+            self.assertNotIn(bad, state)
+        self.assertLessEqual(len(state["big"]), 4000)
+        self.assertLessEqual(len(state["list"]), 64)
+        # depth-bounded: the 6-level nested chain is cut off before depth 6
+        self.assertNotIn("f", json.dumps(state))
+        # JSON-serializable plain data only
+        self.assertEqual(json.loads(json.dumps(state)), state)
+
+    def test_protobench_normalize_feedback_keeps_only_custom_keys_without_page(self):
+        out = pb.normalize_feedback(self._raw({"loggedIn": False, "drawerOpen": True}))
+        self.assertEqual(out["notes"][0]["resolution"]["resolvedState"],
+                         {"loggedIn": False, "drawerOpen": True})
+        # an empty / non-dict resolvedState is omitted entirely
+        for empty in ({}, [], "board", None, {"__proto__": 1, "constructor": 2}, {"x": float("nan")}):
+            with self.subTest(resolvedState=empty):
+                out = pb.normalize_feedback(self._raw(empty))
+                self.assertNotIn("resolvedState", out["notes"][0]["resolution"])
+
+    def test_serve_normalize_feedback_preserves_custom_resolved_state_keys(self):
+        serve = _load_standalone_serve_py()
+        out = serve.normalize_feedback(self._raw(self.CUSTOM_STATE))
+        res = out["notes"][0]["resolution"]
+        self.assertEqual(res["resolvedState"], self.CUSTOM_STATE,
+                         "serve.py normalize_feedback must keep every valid resolvedState key")
+        # forbidden keys stripped, depth/size bounded
+        dirty = {
+            "page": "settings", "section": "shortcuts", "selectedId": "task-9",
+            "__proto__": {"polluted": True}, "constructor": "evil",
+            "deep": {"a": {"b": {"c": {"d": {"e": {"f": {"g": {"h": "too-deep-marker"}}}}}}}},
+        }
+        state = serve.normalize_feedback(self._raw(dirty))["notes"][0]["resolution"]["resolvedState"]
+        self.assertEqual(state["page"], "settings")
+        self.assertEqual(state["section"], "shortcuts")
+        self.assertEqual(state["selectedId"], "task-9")
+        self.assertNotIn("__proto__", state)
+        self.assertNotIn("constructor", state)
+        self.assertNotIn("too-deep-marker", json.dumps(state))
+
+    def test_serve_clean_resolution_accepts_legacy_resolved_route(self):
+        serve = _load_standalone_serve_py()
+        base = {"summary": "s", "resolvedInVersion": "v2", "by": "agent"}
+        # legacy string alias when no resolvedState object is present
+        out = serve.clean_resolution({**base, "resolvedRoute": "settings/shortcuts"})
+        self.assertEqual(out["resolvedState"], {"page": "settings", "section": "shortcuts"})
+        out = serve.clean_resolution({**base, "resolvedRoute": "board"})
+        self.assertEqual(out["resolvedState"], {"page": "board"})
+        out = serve.clean_resolution({**base, "resolvedRoute": "settings/"})
+        self.assertEqual(out["resolvedState"], {"page": "settings"})
+        # malformed legacy strings are ignored (bare page with a trailing slash
+        # is tolerated, matching workbench.js parseResolvedRoute)
+        for bad in ("", "/", "   ", 42, "a/b/c", ["settings"], None):
+            with self.subTest(resolvedRoute=bad):
+                if bad == "   ":
+                    out = serve.clean_resolution({**base, "resolvedRoute": bad})
+                    self.assertNotIn("resolvedState", out)
+                    continue
+                out = serve.clean_resolution({**base, "resolvedRoute": bad})
+                self.assertNotIn("resolvedState", out)
+        self.assertEqual(serve.clean_resolution({**base, "resolvedRoute": "settings/"})["resolvedState"],
+                         {"page": "settings"})
+        # an explicit resolvedState object wins over the legacy string
+        out = serve.clean_resolution({
+            **base, "resolvedState": {"page": "inbox", "drawerOpen": False},
+            "resolvedRoute": "settings/general",
+        })
+        self.assertEqual(out["resolvedState"], {"page": "inbox", "drawerOpen": False})
+        # an empty resolvedState falls back to the legacy string
+        out = serve.clean_resolution({**base, "resolvedState": {}, "resolvedRoute": "board/release"})
+        self.assertEqual(out["resolvedState"], {"page": "board", "section": "release"})
+        # absent -> key omitted
+        self.assertNotIn("resolvedState", serve.clean_resolution(dict(base)))
+
+    def test_export_md_and_handoff_render_custom_resolved_state_cleanly(self):
+        tmp = Path(tempfile.mkdtemp(prefix="pb-cli-resstate-"))
+        self.addCleanup(lambda: shutil.rmtree(tmp, ignore_errors=True))
+        target = tmp / "res-state-proto"
+        code, _, err = run_cli("init", target, "--title", "Res State", "--id", "res-state-proto")
+        self.assertEqual(code, 0, err)
+        custom = {"page": "board", "section": "release", "drawerOpen": True,
+                  "selectedId": "task-3", "filter": "todo", "loggedIn": False}
+        doc = read_feedback(target / "feedback.json")
+        doc["notes"] = [{
+            "id": "note-rs", "status": "resolved",
+            "createdAt": "2026-01-01T09:00:00.000Z", "updatedAt": "2026-01-02T09:00:00.000Z",
+            "version": "v1", "scenario": "normal", "scene": "home / hero",
+            "state": {"page": "inbox", "section": "all", "drawerOpen": False},
+            "anchor": {"noteId": "primary-cta", "noteLabel": "Primary CTA", "tag": "button"},
+            "text": "跨页保留自定义交互状态",
+            "resolution": {"summary": "移到看板并保留打开抽屉", "resolvedInVersion": "v1",
+                           "resolvedAt": "2026-01-02T09:00:00.000Z", "by": "agent",
+                           "resolvedState": custom},
+        }]
+        (target / "feedback.json").write_text(json.dumps(doc, ensure_ascii=False, indent=2), encoding="utf-8")
+
+        # export-md: route line + custom state line, nothing crashes, no file written
+        code, md, err = run_cli("export-md", target)
+        self.assertEqual(code, 0, err)
+        self.assertIn("- **Resolved route:** `board/release`", md)
+        self.assertIn("- **Resolved state:**", md)
+        self.assertIn('"drawerOpen": true', md)
+        self.assertIn('"selectedId": "task-3"', md)
+        self.assertFalse((target / "feedback.md").exists())
+
+        # handoff Markdown + JSON carry the full resolvedState (page/section + custom keys)
+        code, ho_md, err = run_cli("handoff", target, "--approved", "v1")
+        self.assertEqual(code, 0, err)
+        self.assertIn("- **Resolved route:** `board/release`", ho_md)
+        self.assertIn("- **Resolved state:**", ho_md)
+        self.assertIn('"loggedIn": false', ho_md)
+        code, ho_json, err = run_cli("handoff", target, "--approved", "v1", "--json")
+        self.assertEqual(code, 0, err)
+        packet = json.loads(ho_json)
+        ref = next(n for n in packet["resolved"] if n["id"] == "note-rs")
+        self.assertEqual(ref["resolution"]["resolvedState"], custom)
+
+
+# ---------------------------------------------------------------------------
 # 2. init
 # ---------------------------------------------------------------------------
 class InitTests(unittest.TestCase):
@@ -1021,6 +1223,53 @@ class ServeHttpTests(unittest.TestCase):
         status, body = http_json(self.base + "/api/feedback")
         self.assertEqual([n["id"] for n in body["data"]["notes"]], ["note-http-1"])
 
+    def _resolved_state_payload(self):
+        custom = {
+            "page": "board", "section": "release",
+            "drawerOpen": True, "selectedId": "task-3", "filter": "todo", "loggedIn": False,
+        }
+        payload = {
+            "schemaVersion": 2, "projectId": "srv-proto",
+            "updatedAt": "2026-01-02T03:04:05.000Z",
+            "notes": [{
+                "id": "note-rs-http", "status": "resolved",
+                "createdAt": "2026-01-02T03:04:05.000Z", "updatedAt": "2026-01-02T03:04:05.000Z",
+                "version": "v1", "scenario": "normal", "scene": "inbox / all",
+                "state": {"page": "inbox", "section": "all", "drawerOpen": False, "selectedId": None},
+                "anchor": {"noteId": "primary-cta", "tag": "button"},
+                "text": "resolvedState 往返测试",
+                "resolution": {
+                    "summary": "跨页并保留自定义交互状态", "resolvedInVersion": "v2",
+                    "resolvedAt": "2026-01-02T03:04:05.000Z", "by": "agent",
+                    "resolvedState": custom,
+                },
+            }],
+        }
+        return payload, custom
+
+    def test_feedback_post_get_roundtrips_resolved_state_custom_keys(self):
+        payload, custom = self._resolved_state_payload()
+        status, body = http_json(
+            self.base + "/api/feedback", method="POST", body=payload,
+            headers={"Origin": self.base, "Content-Type": "application/json"},
+        )
+        self.assertEqual(status, 200, body)
+        self.assertTrue(body.get("ok"), body)
+        # GET (served workbench server) returns the full resolvedState
+        status, body = http_json(self.base + "/api/feedback")
+        self.assertEqual(status, 200, body)
+        note = body["data"]["notes"][0]
+        self.assertEqual(note["resolution"]["resolvedState"], custom)
+        # on disk as well (schema v2, only feedback.json written)
+        disk = read_feedback(self.target / "feedback.json")
+        self.assertEqual(disk["notes"][0]["resolution"]["resolvedState"], custom)
+        self.assertFalse((self.target / "feedback.md").exists())
+
+    def test_health_reports_tool_version(self):
+        status, body = http_json(self.base + "/api/health")
+        self.assertEqual(status, 200)
+        self.assertEqual(body.get("version"), pb.__version__)
+
     def test_post_blocks_invalid_origin(self):
         before = (self.target / "feedback.json").read_text(encoding="utf-8")
         payload = {"notes": [{"id": "note-evil", "status": "open", "text": "x"}]}
@@ -1415,6 +1664,59 @@ class StandaloneServePyTests(unittest.TestCase):
         self.assertEqual(note["anchor"]["noteLabel"], "新建任务")
         self.assertEqual(note["state"], {"page": "inbox", "section": "all"})
         self.assertEqual(note["anchor"]["rect"]["width"], 30)
+
+    def test_standalone_feedback_roundtrips_resolved_state_custom_keys(self):
+        custom = {
+            "page": "board", "section": "release",
+            "drawerOpen": True, "selectedId": "task-3", "filter": "todo", "loggedIn": False,
+        }
+        payload = {
+            "schemaVersion": 2, "projectId": "servepy-proto",
+            "updatedAt": "2026-01-02T03:04:05.000Z",
+            "notes": [{
+                "id": "note-rs-standalone", "status": "resolved",
+                "createdAt": "2026-01-02T03:04:05.000Z", "updatedAt": "2026-01-02T03:04:05.000Z",
+                "version": "v1", "scenario": "normal", "scene": "inbox / all",
+                "state": {"page": "inbox", "section": "all", "drawerOpen": False},
+                "anchor": {"noteId": "primary-cta", "tag": "button"},
+                "text": "standalone serve.py resolvedState 往返",
+                "resolution": {
+                    "summary": "跨页并保留自定义交互状态", "resolvedInVersion": "v2",
+                    "resolvedAt": "2026-01-02T03:04:05.000Z", "by": "agent",
+                    "resolvedState": custom,
+                },
+            }],
+        }
+        status, body = http_json(
+            self.base + "/api/feedback", method="POST", body=payload,
+            headers={"Origin": self.base, "Content-Type": "application/json"},
+        )
+        self.assertEqual(status, 200, body)
+        self.assertTrue(body.get("ok"), body)
+        # GET from the live standalone serve.py preserves every custom key
+        status, body = http_json(self.base + "/api/feedback")
+        self.assertEqual(status, 200, body)
+        self.assertEqual(body["data"]["notes"][0]["resolution"]["resolvedState"], custom)
+        disk = read_feedback(self.target / "feedback.json")
+        self.assertEqual(disk["notes"][0]["resolution"]["resolvedState"], custom)
+
+    def test_standalone_health_reports_version_parity(self):
+        status, body = http_json(self.base + "/api/health")
+        self.assertEqual(status, 200)
+        self.assertEqual(body.get("version"), pb.__version__)
+
+    def test_legacy_resolved_route_string_upgrades_to_resolved_state(self):
+        # A note carrying the legacy string alias `resolvedRoute` (no
+        # resolvedState object) normalizes to resolution.resolvedState.
+        doc = read_feedback(EXAMPLE / "feedback.json")
+        doc["notes"][0]["resolution"]["resolvedRoute"] = "settings/shortcuts"
+        doc["notes"][0]["resolution"].pop("resolvedState", None)
+        (self.target / "feedback.json").write_text(json.dumps(doc, ensure_ascii=False, indent=2), encoding="utf-8")
+        status, body = http_json(self.base + "/api/feedback")
+        self.assertEqual(status, 200, body)
+        note = body["data"]["notes"][0]
+        self.assertEqual(note["resolution"]["resolvedState"], {"page": "settings", "section": "shortcuts"})
+        self.assertNotIn("resolvedRoute", note["resolution"])
 
     def test_concurrent_posts_succeed_without_corruption(self):
         results = []

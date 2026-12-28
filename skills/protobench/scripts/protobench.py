@@ -53,7 +53,7 @@ from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 from pathlib import Path
 from typing import Any, Dict, List, Optional, Sequence, Tuple
 
-__version__ = "1.1.0"
+__version__ = "1.1.1"
 
 # ---------------------------------------------------------------------------
 # Shared contracts
@@ -914,6 +914,54 @@ def _clean_str(value: Any) -> str:
     return str(value) if isinstance(value, (str, int, float)) else ""
 
 
+# Bounds for plain-JSON sanitizing (mirrors workbench.js sanitizeValue and
+# serve.py clean_value: custom interactive state keys stay bounded).
+MAX_STATE_TEXT = 4000
+MAX_STATE_KEYS = 64
+MAX_STATE_ARRAY = 64
+MAX_STATE_DEPTH = 6
+
+
+def _clean_plain(value: Any, depth: int = 0) -> Any:
+    """Return bounded plain JSON data (bool/int/float/str/None/list/dict).
+
+    Keys named ``__proto__`` / ``constructor`` / ``prototype`` are dropped, as
+    are non-finite floats and values nested deeper than ``MAX_STATE_DEPTH``.
+    Returns ``None`` for rejected values (callers omit the key).
+    """
+    if value is None or isinstance(value, (bool, int)):
+        return value
+    if isinstance(value, float):
+        if value != value or value in (float("inf"), float("-inf")):
+            return None
+        return int(value) if value.is_integer() else value
+    if isinstance(value, str):
+        return value[:MAX_STATE_TEXT]
+    if depth >= MAX_STATE_DEPTH:
+        return None
+    if isinstance(value, list):
+        out_list: List[Any] = []
+        for item in value[:MAX_STATE_ARRAY]:
+            cleaned = _clean_plain(item, depth + 1)
+            if cleaned is not None:
+                out_list.append(cleaned)
+        return out_list
+    if isinstance(value, dict):
+        out_dict: Dict[str, Any] = {}
+        count = 0
+        for key, item in value.items():
+            if count >= MAX_STATE_KEYS:
+                break
+            if not isinstance(key, str) or key in FORBIDDEN_KEYS:
+                continue
+            cleaned = _clean_plain(item, depth + 1)
+            if cleaned is not None:
+                out_dict[key] = cleaned
+                count += 1
+        return out_dict
+    return None
+
+
 def _normalize_note(entry: Any, ordinal: int) -> Optional[Dict[str, Any]]:
     """Normalize one note. Accepts the shell v2 shape and legacy aliases.
 
@@ -974,12 +1022,12 @@ def _normalize_note(entry: Any, ordinal: int) -> Optional[Dict[str, Any]]:
         resolved_state: Optional[Dict[str, Any]] = None
         raw_state = resolution.get("resolvedState")
         if isinstance(raw_state, dict):
-            state_page = _clean_str(raw_state.get("page")).strip()
-            if state_page:
-                resolved_state = {"page": state_page}
-                state_section = _clean_str(raw_state.get("section")).strip()
-                if state_section:
-                    resolved_state["section"] = state_section
+            # Keep every valid plain-JSON key (page/section plus custom
+            # interactive state such as drawerOpen / selectedId / filter /
+            # loggedIn) so resolve jumps can restore the exact UI state.
+            cleaned_state = _clean_plain(raw_state)
+            if isinstance(cleaned_state, dict) and cleaned_state:
+                resolved_state = cleaned_state
         res_out = {
             "summary": _clean_str(resolution.get("summary")),
             "resolvedInVersion": resolution.get("resolvedInVersion")
@@ -1118,7 +1166,7 @@ class WorkbenchHTTPServer(ThreadingHTTPServer):
     """Local HTTP workbench server (identical semantics to assets/shell/serve.py).
 
     Endpoints:
-        GET  /api/health    -> {"ok": true, "tool": "protobench", "version": "1.1.0"}
+        GET  /api/health    -> {"ok": true, "tool": "protobench", "version": "1.1.1"}
         GET  /api/feedback  -> {"mode": "server", "file": "feedback.json",
                                 "mtimeMs": int, "data": <v2 feedback>}
         POST /api/feedback  -> {"ok": true, "count": int, "mtimeMs": int, "updatedAt": iso}
@@ -2294,6 +2342,13 @@ def _md_escape(value: Any) -> str:
     return text.replace("|", "\\|")
 
 
+def _resolved_state_extra(resolved_state: Any) -> Dict[str, Any]:
+    """Custom (non page/section) keys of a resolvedState record, if any."""
+    if not isinstance(resolved_state, dict):
+        return {}
+    return {k: v for k, v in resolved_state.items() if k not in ("page", "section")}
+
+
 def render_feedback_markdown(
     data: Dict[str, Any],
     notes: List[Dict[str, Any]],
@@ -2481,6 +2536,10 @@ def render_feedback_markdown(
                 if resolved_state.get("section"):
                     route += f"/{resolved_state['section']}"
                 lines.append(f"- **Resolved route:** `{_md_escape(route)}` (moved to `{route}`)")
+            state_extra = _resolved_state_extra(resolved_state)
+            if state_extra:
+                extra_text = json.dumps(state_extra, ensure_ascii=False, sort_keys=True)
+                lines.append(f"- **Resolved state:** `{_md_escape(extra_text)}`")
             lines.append("")
 
     return "\n".join(lines).rstrip() + "\n"
@@ -2526,6 +2585,28 @@ def _handoff_oneline(value: Any) -> str:
     return re.sub(r"\s+", " ", str(value if value is not None else "")).strip()
 
 
+def _handoff_resolved_state(res: Dict[str, Any]) -> Optional[Dict[str, Any]]:
+    """Compact projection of ``resolution.resolvedState`` for handoff output.
+
+    Keeps the full sanitized state (page/section + any custom interactive
+    keys such as drawerOpen / selectedId / filter), with long string values
+    flattened to a single bounded line.
+    """
+    raw = res.get("resolvedState") if isinstance(res, dict) else None
+    if not isinstance(raw, dict):
+        return None
+    cleaned = _clean_plain(raw)
+    if not isinstance(cleaned, dict) or not cleaned:
+        return None
+    out: Dict[str, Any] = {}
+    for key, value in cleaned.items():
+        if isinstance(value, str):
+            out[key] = _handoff_oneline(value)[:300]
+        else:
+            out[key] = value
+    return out
+
+
 def _handoff_digest_status(cfg: Dict[str, Any], workbench_dir: Path, version: Dict[str, Any]) -> str:
     """Return ``ok``, ``drift`` or ``unhashed`` for one version."""
     recorded = version.get("digest")
@@ -2542,7 +2623,7 @@ def _handoff_note_ref(note: Dict[str, Any]) -> Dict[str, Any]:
     """Compact, stable projection of a feedback note for handoff output."""
     anchor = note.get("anchor") if isinstance(note.get("anchor"), dict) else {}
     res = note.get("resolution") if isinstance(note.get("resolution"), dict) else {}
-    resolved_state = res.get("resolvedState") if isinstance(res.get("resolvedState"), dict) else None
+    resolved_state = _handoff_resolved_state(res)
     return {
         "id": str(note.get("id") or ""),
         "status": str(note.get("status") or "open"),
@@ -2632,6 +2713,10 @@ def render_handoff_md(packet: Dict[str, Any], workbench_arg: Any) -> str:
             if resolved_state.get("section"):
                 route += f"/{resolved_state['section']}"
             lines.append(f"- **Resolved route:** `{_md_escape(route)}`")
+        state_extra = _resolved_state_extra(resolved_state)
+        if state_extra:
+            extra_text = json.dumps(state_extra, ensure_ascii=False, sort_keys=True)
+            lines.append(f"- **Resolved state:** `{_md_escape(extra_text)}`")
         lines.append("")
 
     lines.append("## Deferred Backlog (`deferred`)")

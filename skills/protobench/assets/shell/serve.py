@@ -10,7 +10,7 @@ The workbench stores its feedback in ONE place on disk: ``feedback.json``
 browser and is NEVER written to disk by this server.
 
 Endpoints:
-    GET  /api/health    -> {"ok": true, "tool": "protobench", "version": "1.0.0", "shell": "protobench-v1"}
+    GET  /api/health    -> {"ok": true, "tool": "protobench", "version": "1.1.1", "shell": "protobench-v1"}
     GET  /api/feedback  -> {"mode": "server", "file": "feedback.json", "mtimeMs": int, "data": v2}
     POST /api/feedback  -> {"ok": true, "count": int, "mtimeMs": int, "updatedAt": iso}
     GET  /<path>        -> static files from the prototype directory
@@ -53,7 +53,7 @@ if not (ROOT / "versions").is_dir() and not (ROOT / "feedback.json").is_file():
         ROOT = _cwd.resolve()
         FEEDBACK_FILE = ROOT / "feedback.json"
 TOOL = "protobench"
-VERSION = "1.0.0"
+VERSION = "1.1.1"
 SHELL_MARKER = "protobench-v1"
 SCHEMA_VERSION = 2
 DEFAULT_PORT = 18474
@@ -154,6 +154,35 @@ def clean_status(value) -> str:
     return value if isinstance(value, str) and value in STATUSES else "open"
 
 
+def clean_resolved_state(value):
+    """Sanitize ``resolution.resolvedState`` (mirrors workbench.js sanitizeState).
+
+    Preserves every valid plain-JSON state key — ``page`` / ``section`` plus
+    custom interactive keys (drawerOpen, selectedId, filter, loggedIn, ...) —
+    within clean_value's depth/size bounds. Returns None when nothing usable
+    remains. A legacy ``resolvedRoute`` string ("page" or "page/section") is
+    accepted when no usable resolvedState object is present.
+    """
+    if isinstance(value, dict):
+        cleaned = clean_value(value)
+        if isinstance(cleaned, dict) and cleaned:
+            return cleaned
+    if isinstance(value, str):
+        route = value.strip()
+        if route.endswith("/"):
+            route = route[:-1]
+        page, sep, section = route.partition("/")
+        page = page.strip()
+        section = section.strip()
+        if not page or (sep and not section) or "/" in section:
+            return None
+        state = {"page": page}
+        if section:
+            state["section"] = section
+        return clean_value(state)
+    return None
+
+
 def clean_resolution(value):
     if not isinstance(value, dict):
         return None
@@ -167,12 +196,19 @@ def clean_resolution(value):
     if not isinstance(resolved_at, str) or not resolved_at:
         resolved_at = iso_now()
     by = value.get("by") if value.get("by") in ("agent", "user") else "user"
-    return {
+    out = {
         "summary": summary[:4000],
         "resolvedInVersion": resolved_in,
         "resolvedAt": resolved_at,
         "by": by,
     }
+    resolved_state = clean_resolved_state(value.get("resolvedState"))
+    if resolved_state is None:
+        # Legacy alias: a "page/section" route string recorded instead of an object.
+        resolved_state = clean_resolved_state(value.get("resolvedRoute"))
+    if resolved_state:
+        out["resolvedState"] = resolved_state
+    return out
 
 
 def normalize_note(entry, ordinal: int):
