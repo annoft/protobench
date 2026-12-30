@@ -119,9 +119,17 @@ kbd {
   height: 34px;
   background: linear-gradient(180deg, #151b25, #12171f);
   box-shadow: 0 1px 0 #000000aa;
+  /* v1.2.0: the whole Tier 2 row is centered as one cohesive toolbar
+     (compare group + viewport/zoom + capture/annotate/pins). */
+  justify-content: center;
+  justify-content: safe center;
+  overflow-x: auto;
+  overflow-y: hidden;
+  scrollbar-width: none;
 }
+.topbar-canvas::-webkit-scrollbar { display: none; }
 .topbar-spacer { flex: 1 1 auto; min-width: 0; }
-.topbar-sep { width: 1px; height: 18px; flex: none; background: rgba(255, 255, 255, .1); }
+.topbar-sep { width: 1px; height: 18px; flex: none; background: rgba(255, 255, 255, .1); margin: 0 3px; }
 .group { display: flex; align-items: center; gap: 5px; flex: none; min-width: 0; }
 
 /* Tier 1 left column: brand only (version/scenario/page/manager controls moved
@@ -215,6 +223,14 @@ select:focus-visible { outline-offset: 0; }
 .topbar-canvas .btn.icon-btn { width: 26px; height: 26px; }
 /* Tier 2 compact horizontal padding keeps every control inside the 1280px single-row budget. */
 .topbar-canvas .btn:not(.icon-btn) { padding: 0 7px; gap: 4px; }
+/* AB compare layout toggle (左右 / 上下), only visible while Split Compare is ON. */
+.compare-layout-btn { border-color: var(--line-2); color: var(--ink-2); }
+.compare-layout-btn:hover:enabled { border-color: var(--line-3); color: var(--ink); }
+.compare-layout-btn .cmp-layout-glyph { font-size: 13px; line-height: 1; color: var(--dim); flex: none; }
+.compare-layout-btn:hover:enabled .cmp-layout-glyph, .compare-layout-btn[aria-pressed="true"] .cmp-layout-glyph { color: var(--amber); }
+.compare-layout-btn .cmp-layout-label { font-size: 11.5px; }
+.compare-layout-btn[aria-pressed="true"] { background: var(--panel-3); border-color: var(--line-3); color: var(--ink); }
+#compareGroup { flex-wrap: nowrap; }
 
 /* Tier 1 right column: quiet sync dot + amber notes CTA. */
 #syncGroup { justify-self: end; min-width: 0; flex: none; }
@@ -284,6 +300,18 @@ select:focus-visible { outline-offset: 0; }
   color: var(--amber);
   border-left-color: var(--amber-line);
 }
+/* Read-only gate: no active pane is showing the latest version (historical or
+   before load). Annotate + trigger selector look locked; clicks toast the hint. */
+.annotate-combo.is-readonly, .annotate-combo[data-readonly="true"] {
+  border-color: var(--line);
+  background: var(--panel);
+  box-shadow: none;
+  opacity: .62;
+}
+.annotate-combo[data-readonly="true"] #annotateToggle,
+.annotate-combo[data-readonly="true"] #triggerSelect { color: var(--faint); }
+.annotate-combo[data-readonly="true"]:hover { border-color: var(--line-2); }
+.annotate-combo #annotateToggle[data-readonly="true"] { cursor: not-allowed; }
 
 /* Pins toggle: intuitive map-pin icon, label ALWAYS visible; amber accent when ON. */
 #markersToggle { border-color: var(--line-2); padding: 0 8px; gap: 5px; color: var(--dim); }
@@ -544,22 +572,8 @@ select:focus-visible { outline-offset: 0; }
 #stageShell[data-sim-dock="left"] .controls-row-label { flex: 1 1 auto; min-width: 0; white-space: normal; overflow-wrap: anywhere; }
 #stageShell[data-sim-dock="left"] .sim-select { flex: 0 1 52%; max-width: 56%; }
 
-/* Notes CTA: the single warm-amber hero button, far right of Tier 1. */
-.notes-btn {
-  border-color: var(--amber-line);
-  background: linear-gradient(180deg, #f7bd63, #eda847);
-  color: var(--amber-ink);
-  font-weight: 650;
-  padding: 0 10px;
-  gap: 6px;
-  box-shadow: 0 1px 0 #ffffff40 inset, 0 3px 10px #f5b85b2e;
-}
-.notes-btn:hover:enabled { background: linear-gradient(180deg, #fbc672, #f0ae4f); color: var(--amber-ink); }
-.notes-btn[aria-expanded="true"] { background: linear-gradient(180deg, #f7bd63, #eda847); border-color: var(--amber-line); color: var(--amber-ink); box-shadow: 0 1px 0 #ffffff40 inset, 0 3px 10px #f5b85b3d; }
-.notes-btn svg { width: 14px; height: 14px; }
-.notes-btn .count { display: inline-flex; align-items: center; gap: 2px; font-variant-numeric: tabular-nums; font-weight: 700; color: var(--amber-ink); background: #ffffff4d; border-radius: 4px; padding: 0 5px; height: 18px; line-height: 18px; }
-.notes-btn .count .count-total { color: var(--amber-ink); opacity: .7; font-weight: 500; }
-.notes-btn .count.has-none { color: var(--amber-ink); opacity: .75; }
+/* (v1.2.0) The Notes CTA button (#notesToggle / .notes-btn) was removed — the
+   Notes panel is always visible and its count badge lives in .drawer-head. */
 
 /* Sync status: quiet icon-only dot when healthy ('server');
    expands to a labeled pill for local ('file') or error states. */
@@ -589,6 +603,13 @@ select:focus-visible { outline-offset: 0; }
   background: #090b10;
 }
 #panes.split { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+/* AB compare vertical (上下): Pane A on top, Pane B on bottom, full width. */
+#panes.split.vertical,
+#panes[data-compare-layout="vertical"] {
+  grid-template-columns: minmax(0, 1fr);
+  grid-template-rows: minmax(0, 1fr) minmax(0, 1fr);
+}
+#panes.vertical > .pane { min-height: 0; }
 .pane {
   min-width: 0;
   min-height: 0;
@@ -602,7 +623,71 @@ select:focus-visible { outline-offset: 0; }
 }
 #panes.split .pane { border-color: var(--line-2); }
 .pane.errored { border-color: var(--red-line); }
-.pane-focus { outline: 2px solid var(--amber); outline-offset: -1px; }
+/* v1.2.0: Split Compare active pane uses a cool neutral/blue-tinted focus frame
+   (never amber) so warm amber stays exclusively the historical-version warning. */
+.pane.active:not([data-historical="true"]) {
+  border-color: #6b9dff80;
+  outline: 2px solid #6b9dffb3;
+  outline-offset: -2px;
+  box-shadow: 0 0 0 1px #6b9dff28, 0 2px 10px #00000055;
+}
+/* v1.2.0: historical (non-latest) versions are strictly read-only — unmistakable
+   warm amber frame + ring + tinted header so they read differently from the
+   neutral latest-version pane (in single pane and Split Compare alike). */
+.pane[data-historical="true"] {
+  border-color: var(--amber-line);
+  box-shadow: 0 0 0 1px var(--amber-line), inset 0 0 0 1px rgba(245, 184, 91, .16), 0 2px 14px #f5b85b1f;
+}
+#panes.split .pane[data-historical="true"] { border-color: var(--amber-line); }
+/* Historical pane stays unmistakably warm amber even when it is the active pane. */
+.pane[data-historical="true"].active {
+  border-color: var(--amber-line);
+  outline: 2px dashed var(--amber);
+  outline-offset: -2px;
+  box-shadow: 0 0 0 1px var(--amber-line), inset 0 0 0 1px rgba(245, 184, 91, .22), 0 2px 16px #f5b85b38;
+}
+.pane[data-historical="true"] > .pane-head {
+  background: linear-gradient(180deg, #2c2213, #241c10);
+  border-bottom-color: var(--amber-line);
+  color: var(--amber);
+}
+.pane[data-historical="true"] > .pane-head .pane-select {
+  background-color: #2a2113;
+  border-color: var(--amber-line);
+  color: var(--amber);
+}
+.pane[data-historical="true"] > .pane-head .pane-scenario-select,
+.pane[data-historical="true"] > .pane-head .pane-scene-select { color: #e6c48e; }
+.pane[data-historical="true"] > .pane-head .pane-manage-btn,
+.pane[data-historical="true"] > .pane-head .pane-sync-btn { border-color: var(--amber-line); color: var(--amber); }
+.pane[data-historical="true"] > .pane-stage {
+  background:
+    repeating-linear-gradient(135deg, #f5b85b08 0 10px, transparent 10px 20px),
+    #0c0d0f;
+}
+.pane[data-historical="true"] .device { border-color: var(--amber-line); box-shadow: 0 0 0 1px var(--amber-line), 0 18px 40px #00000088; }
+/* History pill: "历史版本 · 只读" / "History · Read-only" (only on historical panes). */
+.pane-history-badge {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  height: 20px;
+  padding: 0 8px;
+  border-radius: 999px;
+  border: 1px solid var(--amber);
+  background: var(--amber);
+  color: var(--amber-ink);
+  font-size: 10.5px;
+  font-weight: 700;
+  letter-spacing: .02em;
+  white-space: nowrap;
+  flex: none;
+}
+.pane-history-badge::before { content: "◷"; font-size: 11px; line-height: 1; }
+.pane-history-badge[hidden] { display: none !important; }
+/* Legacy focus class kept in sync for compatibility; active styling is `.pane.active`. */
+.pane-focus:not(.active):not([data-historical="true"]) { outline: 2px solid #6b9dffb3; outline-offset: -2px; }
+.pane[data-historical="true"].pane-focus:not(.active) { outline-color: var(--amber); outline-style: dashed; outline-offset: -2px; }
 .pane-head {
   display: flex;
   align-items: center;
@@ -787,6 +872,8 @@ select:focus-visible { outline-offset: 0; }
 #unavailable p { max-width: 420px; text-align: center; }
 
 /* ---------------------------------------------------------------- drawer */
+/* v1.2.0: the Notes panel is ALWAYS visible (no toggle button, no close button).
+   Desktop: fixed right sidebar. Narrow (<= 820px): stacked below #stageShell. */
 #drawer {
   width: min(370px, 100%);
   flex: none;
@@ -798,8 +885,25 @@ select:focus-visible { outline-offset: 0; }
   box-shadow: -1px 0 0 #00000066;
   z-index: 5;
 }
-.drawer-head { display: flex; align-items: center; justify-content: space-between; padding: 10px 12px 8px 14px; }
+.drawer-head { display: flex; align-items: center; gap: 8px; padding: 10px 12px 8px 14px; }
 .drawer-head h2 { font-size: 13.5px; font-weight: 650; letter-spacing: .01em; }
+.drawer-head .count {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  min-width: 20px;
+  height: 20px;
+  padding: 0 7px;
+  border-radius: 999px;
+  border: 1px solid var(--amber-line);
+  background: var(--amber-bg);
+  color: var(--amber);
+  font-size: 11px;
+  font-weight: 700;
+  font-variant-numeric: tabular-nums;
+  line-height: 1;
+}
+.drawer-head .count.has-none { border-color: var(--line-2); background: var(--bg-2); color: var(--faint); font-weight: 600; }
 .drawer-filters { display: flex; flex-wrap: wrap; align-items: center; gap: 5px; padding: 2px 12px 8px; }
 /* Version-scope checkboxes: one aligned horizontal sub-row right beneath the status chips. */
 .drawer-scope-row { flex: 1 0 100%; display: flex; flex-wrap: nowrap; align-items: center; gap: 12px; padding-top: 3px; min-width: 0; }
@@ -868,11 +972,83 @@ select:focus-visible { outline-offset: 0; }
 .note-scene { font-size: 11.5px; color: var(--dim); overflow-wrap: anywhere; line-height: 1.45; }
 .note-scene .crumb-sep { color: var(--faint); padding: 0 2px; }
 
-.note-jump { display: block; width: 100%; text-align: left; background: transparent; border: 0; border-radius: var(--radius-sm); padding: 6px 7px; margin: -2px -7px; width: calc(100% + 14px); cursor: pointer; color: inherit; }
+.note-jump { display: block; text-align: left; background: transparent; border: 0; border-radius: var(--radius-sm); padding: 6px 7px; margin: -2px -7px; width: calc(100% + 14px); cursor: pointer; color: inherit; }
 .note-jump:hover { background: var(--panel-2); }
+.note-jump:focus-visible { outline: 2px solid var(--amber); outline-offset: 1px; }
 .note-jump[aria-current="true"] { background: transparent; }
 .note-text { font-size: 12.5px; color: var(--ink); white-space: pre-wrap; overflow-wrap: anywhere; line-height: 1.55; }
 .note-text.deleting { text-decoration: line-through; opacity: .6; }
+
+/* ---- chat-style multi-round thread (v1.2.0) ---- */
+.note-thread { display: flex; flex-direction: column; gap: 6px; }
+.note-msg {
+  display: flex;
+  flex-direction: column;
+  gap: 3px;
+  padding: 6px 9px 7px;
+  border-radius: 8px;
+  border: 1px solid var(--line);
+  background: var(--panel-2);
+  min-width: 0;
+}
+.note-msg.is-user { border-color: var(--amber-line); background: linear-gradient(180deg, #2a2113, #221b10); }
+.note-msg.is-agent { border-color: var(--cyan-line); background: linear-gradient(180deg, #0f2a33, #0c2028); }
+.note-msg-meta { display: flex; align-items: center; flex-wrap: wrap; gap: 5px; min-width: 0; }
+.note-msg-role {
+  display: inline-flex; align-items: center; height: 17px; padding: 0 6px;
+  border-radius: 4px; font-size: 10px; font-weight: 700; letter-spacing: .02em;
+  border: 1px solid var(--line-2); background: var(--panel-3); color: var(--ink-2);
+  white-space: nowrap;
+}
+.note-msg.is-user .note-msg-role { border-color: var(--amber-line); background: #3a2c16; color: var(--amber); }
+.note-msg.is-agent .note-msg-role { border-color: var(--cyan-line); background: #0d242c; color: var(--cyan); }
+.note-msg-ver {
+  display: inline-flex; align-items: center; height: 17px; padding: 0 5px;
+  border-radius: 4px; font-family: var(--mono); font-size: 10px; font-weight: 600;
+  border: 1px solid var(--line); background: var(--bg-2); color: var(--dim);
+  white-space: nowrap;
+}
+.note-msg-status {
+  display: inline-flex; align-items: center; height: 17px; padding: 0 6px;
+  border-radius: 999px; font-size: 10px; font-weight: 700; letter-spacing: .02em;
+  border: 1px solid var(--line-2); white-space: nowrap;
+}
+.note-msg-status.sc-open { border-color: var(--amber-line); background: var(--amber-bg); color: var(--amber); }
+.note-msg-status.sc-resolved { border-color: var(--green-line); background: var(--green-bg); color: var(--green); }
+.note-msg-status.sc-deferred { border-color: var(--slate-line); background: var(--slate-bg); color: var(--slate); }
+.note-msg-time { font-size: 10px; color: var(--faint); font-variant-numeric: tabular-nums; white-space: nowrap; margin-left: auto; }
+.note-msg-tools { display: inline-flex; align-items: center; gap: 2px; flex: none; margin-left: 4px; }
+.msg-btn {
+  height: 19px; padding: 0 5px; border-radius: 4px; border: 1px solid transparent;
+  background: transparent; color: var(--dim); font-size: 10px; cursor: pointer; white-space: nowrap;
+}
+.msg-btn:hover { background: var(--panel-3); color: var(--ink); border-color: var(--line-2); }
+.msg-btn.msg-del:hover { color: var(--red); background: var(--red-bg); border-color: var(--red-line); }
+.note-msg-text { font-size: 12.5px; color: var(--ink); white-space: pre-wrap; overflow-wrap: anywhere; line-height: 1.55; }
+.msg-edit-input {
+  width: 100%; min-height: 54px; margin-top: 3px;
+  font-size: 12.5px; padding: 6px 8px; border-radius: var(--radius-sm);
+  border: 1px solid var(--line-3); background: var(--bg-2); color: var(--ink);
+}
+/* Read-only (historical) cards: no edit affordances, muted controls. */
+.note.is-readonly .status-pill { cursor: default; opacity: .85; }
+.note.is-readonly .status-pill:hover { filter: none; }
+.note-reply-box {
+  display: flex; flex-direction: column; gap: 5px;
+  padding: 7px 8px; border-radius: 8px; border: 1px dashed var(--amber-line);
+  background: #1a1710;
+}
+.note-reply-input {
+  width: 100%; min-height: 48px; font-size: 12.5px; padding: 6px 8px;
+  border-radius: var(--radius-sm); border: 1px solid var(--line-3);
+  background: var(--bg-2); color: var(--ink); resize: vertical;
+}
+.note-reply-actions { display: flex; align-items: center; gap: 5px; justify-content: flex-end; flex-wrap: wrap; }
+.note-reply-actions .note-reply-err { margin-right: auto; color: var(--red); font-size: 11px; }
+.note-reply-actions .btn { height: 24px; padding: 0 9px; font-size: 11.5px; border-color: var(--line-2); }
+.note-reply-actions .btn.primary { border-color: var(--amber); }
+.note-actions .btn.note-btn-reply { color: var(--amber); border-color: var(--amber-line); background: var(--amber-bg); }
+.note-actions .btn.note-btn-reply:hover { filter: brightness(1.1); background: var(--amber-bg); color: var(--amber); }
 
 .resolution-callout {
   display: flex;
@@ -907,6 +1083,14 @@ select:focus-visible { outline-offset: 0; }
 .resolution-callout.deferred-view .res-head { color: var(--slate); }
 .resolution-callout.deferred-view .res-summary { color: var(--dim); }
 .resolution-callout.deferred-view .res-ver-tag { border-color: var(--slate-line); background: #1c2432; color: var(--slate); }
+/* Compact action bar when the resolution summary is already rendered as a chat
+   round inside .note-thread (no duplicated paragraph). */
+.resolution-callout.is-compact { flex-direction: row; align-items: center; flex-wrap: wrap; gap: 6px 8px; padding: 5px 8px; }
+.resolution-callout.is-compact .res-head { flex: none; gap: 5px; }
+.resolution-callout.is-compact .res-by { height: 16px; font-size: 9.5px; }
+.resolution-callout.is-compact .res-ver-row,
+.resolution-callout.is-compact .res-moved-row { flex: none; gap: 4px; }
+.resolution-callout.is-compact .res-actions { gap: 4px; }
 
 .note-actions { display: flex; align-items: center; gap: 2px; flex-wrap: wrap; }
 .note-actions .btn { height: 24px; padding: 0 7px; font-size: 11.5px; color: var(--dim); border-color: transparent; }
@@ -1006,6 +1190,32 @@ dialog p { font-size: 12.5px; color: var(--dim); line-height: 1.6; }
 /* editor dialog */
 #editor form { display: flex; flex-direction: column; }
 .editor-context { margin: 0 0 10px; padding: 8px 10px; border-radius: var(--radius-sm); border: 1px solid var(--line); background: var(--bg-2); color: var(--amber); font-size: 11.5px; line-height: 1.5; overflow-wrap: anywhere; }
+/* History block inside the editor dialog (trigger-click on a note with rounds). */
+.editor-thread {
+  list-style: none;
+  margin: 0 0 10px;
+  padding: 6px 8px;
+  max-height: 32dvh;
+  overflow: auto;
+  display: flex;
+  flex-direction: column;
+  gap: 5px;
+  border-radius: var(--radius-sm);
+  border: 1px solid var(--line);
+  background: var(--bg-2);
+  scrollbar-width: thin;
+}
+.editor-thread[hidden] { display: none !important; }
+.editor-thread-title { font-size: 10px; letter-spacing: .06em; text-transform: uppercase; color: var(--faint); padding: 1px 2px 2px; }
+.editor-msg { display: flex; flex-direction: column; gap: 3px; padding: 6px 8px; border-radius: 7px; border: 1px solid var(--line); background: var(--panel-2); }
+.editor-msg.is-user { border-color: var(--amber-line); background: #231b10; }
+.editor-msg.is-agent { border-color: var(--cyan-line); background: #0d2129; }
+.editor-msg-meta { display: flex; align-items: center; flex-wrap: wrap; gap: 5px; }
+.editor-msg-text { font-size: 12px; color: var(--ink-2); white-space: pre-wrap; overflow-wrap: anywhere; line-height: 1.5; }
+.editor-msg-editing { font-size: 10px; color: var(--amber); font-weight: 600; margin-left: auto; }
+.editor-msg .msg-btn.editor-msg-pick { margin-left: auto; }
+.editor-msg.is-agent .msg-btn.editor-msg-pick { display: none; }
+.editor-msg .msg-btn.editor-msg-pick:hover { color: var(--amber); border-color: var(--amber-line); background: var(--amber-bg); }
 textarea {
   width: 100%;
   padding: 10px 11px;
@@ -1114,13 +1324,14 @@ textarea::placeholder { color: var(--faint); }
 .recorder-box.disabled-state { color: var(--faint); border-style: solid; }
 
 /* ---------------------------------------------------------------- responsive */
-/* Both tiers stay single-row and overflow-free at 1280px and 1440px, in normal
-   mode AND with Split Compare ON (with or without the Notes drawer).
-   Tier 1: #brand stays in the left column; the centered command bar keeps its
-   label + kbd hint and #notesToggle keeps its label at 1280px+, never colliding
-   with the left or right columns.
-   Tier 2: #compareGroup (双屏对比 / Compare + swap when split)
-   | 视口+缩放 | ✎ 标注|Shift+点击▾ + 📍 标记 (+ capture).
+/* v1.2.0 tiered chrome:
+   Tier 1: #brand (left) | centered wide command bar (#paletteBtn) | sync dot.
+           The Notes panel is always visible (no notes toggle button).
+   Tier 2: one centered cohesive row:
+           #compareGroup (双屏对比 + ⇄ swap + 左右/上下 layout when split)
+           | 视口+缩放 | 截图 + ✎ 标注|Shift+点击▾ + 📍 标记.
+           Below 960px tiers wrap; above they stay single-row (centered, and
+           horizontally scrollable rather than clipping at narrow widths).
    Version/scenario/page/sync/manager controls live inline in each pane header. */
 @media (max-width: 1600px) {
   .topbar-primary { column-gap: 10px; padding: 0 10px; }
@@ -1143,14 +1354,15 @@ textarea::placeholder { color: var(--faint); }
   #triggerSelect { min-width: 72px; max-width: 90px; }
   #markersToggle { padding: 0 6px; gap: 4px; }
   #captureBtn { padding: 0 6px; }
-  /* Split Compare ON at 1280px: hide the secondary annotate / markers labels
-     so Tier 2 never wraps or clips. */
+  /* Split Compare ON at 1280px: hide the secondary annotate / markers /
+     compare-layout labels so Tier 2 never wraps or clips. */
   .topbar-canvas.is-split #annotateToggle span,
-  .topbar-canvas.is-split #markersToggle span { display: none; }
+  .topbar-canvas.is-split #markersToggle span,
+  .topbar-canvas.is-split .compare-layout-btn .cmp-layout-label { display: none; }
   .topbar-canvas.is-split #annotateToggle,
-  .topbar-canvas.is-split #markersToggle { padding: 0 6px; }
+  .topbar-canvas.is-split #markersToggle,
+  .topbar-canvas.is-split .compare-layout-btn { padding: 0 6px; }
   .sync-btn { padding: 0 6px; }
-  .notes-btn { padding: 0 8px; }
   #paletteBtn { padding: 0 8px; gap: 6px; }
 }
 @media (max-width: 1180px) {
@@ -1164,15 +1376,31 @@ textarea::placeholder { color: var(--faint); }
   .topbar-left { flex: 1 1 100%; }
   .topbar-primary #paletteBtn { flex: 1 1 220px; width: auto; }
   .topbar-row { flex-wrap: wrap; height: auto; min-height: 38px; padding: 5px 10px; row-gap: 5px; }
-  .topbar-canvas { min-height: 34px; }
+  .topbar-canvas { min-height: 34px; overflow-x: visible; justify-content: center; }
   .topbar-spacer { display: none; }
+  .topbar-sep { display: none; }
   .group { flex-wrap: wrap; }
   .palette { margin-top: 12px; }
 }
 @media (max-width: 920px) {
-  #drawer { position: absolute; inset: 0 0 0 auto; box-shadow: -10px 0 34px #00000099; }
   #panes.split { grid-template-columns: minmax(0, 1fr); }
   #stageShell[data-sim-dock="left"] > #controlsPanel { width: 188px; }
+}
+/* v1.2.0: narrow screens stack the always-visible Notes panel BELOW the stage
+   (no toggle needed, nothing overlays the preview). */
+@media (max-width: 820px) {
+  #workspace { flex-direction: column; }
+  #stageShell { flex: 1 1 58%; min-height: 0; }
+  #drawer {
+    width: 100%;
+    height: 42%;
+    max-height: 46%;
+    min-height: 210px;
+    border-left: 0;
+    border-top: 1px solid var(--line);
+    box-shadow: 0 -1px 0 #00000066;
+  }
+  #drawer .drawer-thread { flex: 1 1 auto; min-height: 0; }
 }
 @media (max-width: 680px) {
   /* Narrow phones: the left sidebar collapses gracefully into the top strip

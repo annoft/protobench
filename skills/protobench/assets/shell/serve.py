@@ -10,7 +10,7 @@ The workbench stores its feedback in ONE place on disk: ``feedback.json``
 browser and is NEVER written to disk by this server.
 
 Endpoints:
-    GET  /api/health    -> {"ok": true, "tool": "protobench", "version": "1.1.1", "shell": "protobench-v1"}
+    GET  /api/health    -> {"ok": true, "tool": "protobench", "version": "1.2.0", "shell": "protobench-v1"}
     GET  /api/feedback  -> {"mode": "server", "file": "feedback.json", "mtimeMs": int, "data": v2}
     POST /api/feedback  -> {"ok": true, "count": int, "mtimeMs": int, "updatedAt": iso}
     GET  /<path>        -> static files from the prototype directory
@@ -53,7 +53,7 @@ if not (ROOT / "versions").is_dir() and not (ROOT / "feedback.json").is_file():
         ROOT = _cwd.resolve()
         FEEDBACK_FILE = ROOT / "feedback.json"
 TOOL = "protobench"
-VERSION = "1.1.1"
+VERSION = "1.2.0"
 SHELL_MARKER = "protobench-v1"
 SCHEMA_VERSION = 2
 DEFAULT_PORT = 18474
@@ -71,6 +71,8 @@ API_TIMEOUT = 20.0
 
 FORBIDDEN_KEYS = {"__proto__", "constructor", "prototype"}
 STATUSES = ("open", "resolved", "deferred")
+AUTHORS = ("user", "agent")
+MAX_MESSAGES = 200
 
 MIME_TYPES = {
     ".html": "text/html; charset=utf-8",
@@ -211,13 +213,63 @@ def clean_resolution(value):
     return out
 
 
+def normalize_message(raw, ordinal: int, fallback_created: str):
+    """Normalize one chat-style round message. Returns None when unusable."""
+    if not isinstance(raw, dict):
+        return None
+    raw_id = raw.get("id")
+    if not isinstance(raw_id, str) or not ID_RE.match(raw_id):
+        raw_id = f"msg-{ordinal}"
+    text = clean_str(raw.get("text")).strip()[:MAX_TEXT]
+    if not text:
+        return None
+    author = raw.get("author") if raw.get("author") in AUTHORS else "user"
+    version_raw = raw.get("version")
+    version = version_raw.strip()[:80] if isinstance(version_raw, str) and version_raw.strip() else None
+    created = clean_str(raw.get("createdAt"))[:80] or fallback_created
+    updated = clean_str(raw.get("updatedAt"))[:80] or created
+    out = {
+        "id": raw_id,
+        "author": author,
+        "version": version,
+        "text": text,
+        "createdAt": created,
+        "updatedAt": updated,
+    }
+    status_change = raw.get("statusChange")
+    if status_change in STATUSES:
+        out["statusChange"] = status_change
+    return out
+
+
+def normalize_messages(raw, fallback_created: str = ""):
+    """Normalize a note's ``messages`` list (bounded, unique ids)."""
+    if not isinstance(raw, list):
+        return []
+    base = clean_str(fallback_created)[:80] or iso_now()
+    out, seen = [], set()
+    for index, item in enumerate(raw[:MAX_MESSAGES]):
+        msg = normalize_message(item, index + 1, base)
+        if msg is None:
+            continue
+        if msg["id"] in seen:
+            msg["id"] = f"msg-{index + 1}-{msg['id']}"[:200]
+        while msg["id"] in seen:
+            msg["id"] += "x"
+        seen.add(msg["id"])
+        out.append(msg)
+    return out
+
+
 def normalize_note(entry, ordinal: int):
     """Normalize one note. Accepts the shell v2 shape and legacy aliases.
 
     Legacy aliases (mirrors protobench.py's ``_normalize_note``):
     comment->text, target.pbId->anchor.noteId, target.label->anchor.noteLabel,
     target.tag/role/text->anchor.*, visual->anchor (rect/styles/stateAnchors/
-    viewport/scroll), page/section->state.
+    viewport/scroll), page/section->state. Notes without ``messages`` are
+    auto-migrated to the chat-style round history (msg-1 from the original
+    text + optional msg-2 from the resolution summary).
     """
     if not isinstance(entry, dict):
         return None
@@ -272,19 +324,57 @@ def normalize_note(entry, ordinal: int):
         status = "open"
     created = entry.get("createdAt") if isinstance(entry.get("createdAt"), str) and entry.get("createdAt") else iso_now()
     updated = entry.get("updatedAt") if isinstance(entry.get("updatedAt"), str) and entry.get("updatedAt") else created
+    created = created[:80]
+    updated = updated[:80]
+
+    # ---- multi-round chat messages (v1.2.0) ----
+    raw_author = entry.get("author")
+    version_value = clean_str(entry.get("version"))[:80]
+    messages = normalize_messages(entry.get("messages"), created)
+    if not messages:
+        author = raw_author if raw_author in AUTHORS else "user"
+        messages.append({
+            "id": "msg-1",
+            "author": author,
+            "version": version_value or None,
+            "text": text,
+            "createdAt": created,
+            "updatedAt": created,
+        })
+        res_summary = clean_str(resolution.get("summary")).strip() if isinstance(resolution, dict) else ""
+        if resolution is not None and res_summary:
+            res_at = (resolution.get("resolvedAt") or updated)[:80]
+            res_ver = resolution.get("resolvedInVersion") if isinstance(resolution.get("resolvedInVersion"), str) and resolution.get("resolvedInVersion") else None
+            second = {
+                "id": "msg-2",
+                "author": resolution.get("by") if resolution.get("by") in AUTHORS else "agent",
+                "version": res_ver or version_value or None,
+                "text": res_summary[:MAX_TEXT],
+                "createdAt": res_at,
+                "updatedAt": res_at,
+            }
+            if status in ("resolved", "deferred"):
+                second["statusChange"] = status
+            messages.append(second)
+    # note.author defaults from messages[0].author (else "user").
+    author_out = raw_author if raw_author in AUTHORS else (messages[0]["author"] if messages else "user")
+    # note.text stays synced with messages[0].text for legacy readers/tooltips.
+    text_out = messages[0]["text"] if messages else text
 
     return {
         "id": clean_id(raw_id, f"note-{ordinal:04d}"),
         "status": status,
         "createdAt": created,
         "updatedAt": updated,
-        "version": clean_str(entry.get("version"))[:80],
+        "version": version_value,
         "scenario": clean_str(entry.get("scenario"))[:80],
         "viewport": viewport if isinstance(viewport, dict) else {},
         "scene": clean_str(entry.get("scene"))[:600],
         "state": state if isinstance(state, dict) else {},
         "anchor": anchor_clean if isinstance(anchor_clean, dict) else {},
-        "text": text,
+        "text": text_out,
+        "author": author_out,
+        "messages": messages,
         "resolution": resolution,
     }
 

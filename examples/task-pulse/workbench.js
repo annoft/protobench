@@ -94,6 +94,15 @@
     'zh-CN': {
       brandFallback: '原型工作台',
       versionA: '版本', versionB: '版本 B', compareToggle: '双屏对比', compareToggleTitle: '同屏双版本对比', swapTitle: '交换左右版本',
+      swapTitleVertical: '交换上下版本',
+      compareLayoutTitle: '切换双屏对比的排列方式（左右 / 上下）',
+      compareLayoutHorizontal: '左右', compareLayoutVertical: '上下',
+      layoutHorizontal: '左右', layoutVertical: '上下',
+      toastCompareLayout: '双屏排列：{layout}',
+      toastCompareLayoutOff: '双屏对比未开启，先开启双屏对比再切换排列',
+      compareLayoutCommand: '双屏对比 · 切换排列（左右 / 上下）',
+      compareLayoutHCommand: '双屏对比 · 左右排列',
+      compareLayoutVCommand: '双屏对比 · 上下排列',
       syncCompare: '同步联动', syncCompareTitle: '双屏时同步页面与情景',
       scenario: '情景', page: '页面', manage: '版本管理', manageTitle: '版本管理', viewport: '视口', zoom: '缩放',
       annotate: '标注', annotateTitle: '标注模式：开启后单击预览即可批注（Esc 退出）',
@@ -105,12 +114,23 @@
       editorAddAnother: '+ 在此元素再加一条',
       addAnotherTitle: '此元素已有批注，继续添加一条新批注',
       editorDeleteBtn: '删除',
+      editorDeleteReplyBtn: '删除此回复',
+      editorConfirmDeleteReply: '确认删除回复',
+      editorDeleteReplyTitle: '删除这条回复？',
       triggerSelectTitle: '单击触发批注所用的修饰键',
       triggerOptShift: 'Shift+点击', triggerOptAlt: 'Alt+点击', triggerOptControl: 'Ctrl+点击', triggerOptNone: '仅开关',
       triggerLabelShift: 'Shift+点击', triggerLabelAlt: 'Alt+点击', triggerLabelControl: 'Ctrl+点击', triggerLabelNone: '仅开关',
       toastTrigger: '批注触发键：{label}',
       command: '命令', paletteTitle: '命令面板', commandBarLabel: '命令面板…',
-      notes: '批注', notesToggleTitle: '展开或收起批注列表',
+      notes: '批注', notesToggleTitle: '批注列表常驻显示，无需展开', notesPanelTitle: '批注', closeNotes: '退出双屏对比',
+      historyBadge: '历史版本 · 只读',
+      toastHistoryReadOnly: '历史版本只读，请切换到最新版本（{v}）再批注',
+      toastHistoryPinReadOnly: '历史版本仅可查看，编辑请切换到最新版本（{v}）',
+      toastAnnotationRevisit: '历史版本仅可查看批注，请切换到最新版本（{v}）再批注',
+      historyReadOnlyHint: '历史版本仅可查看',
+      historyReadOnlyTitle: '历史版本仅可查看 · 切换到最新版本（{v}）后可批注',
+      latestVersionTag: '最新版本',
+      annotateReadOnlyTitle: '当前未预览最新版本（{v}），无法批注',
       zoomFit: '适配', zoom50: '50%',
       filterAll: '全部', filterOpen: '未处理', filterResolved: '已解决', filterDeferred: '暂缓',
       onlyCurrent: '仅当前版本相关',
@@ -156,7 +176,22 @@
       toastCaptureTargetCustom: '点击“截图”时将选择自定义目录',
       annotateModeOn: '标注模式', annotateModeOff: '关闭标注模式',
       openPalette: '打开命令面板',
-      toggleNotes: '展开 / 收起批注列表', openNotes: '展开批注列表', closeNotes: '收起批注列表',
+      reply: '回复', send: '发送', messageEdit: '编辑', messageDelete: '删除',
+      replyPlaceholder: '补充说明或回复…（Ctrl+Enter 发送）',
+      you: '我', agent: 'Agent', messageEmpty: '内容不能为空',
+      messageSaved: '回复已保存', messageDeleted: '已删除该条回复', noteReopened: '已重新打开批注',
+      statusChangeOpen: '重开', statusChangeResolved: '已解决', statusChangeDeferred: '暂缓',
+      editorAddRound: '添加新回复', editorAddNote: '添加批注', editorEditNote: '编辑批注',
+      editorDeleteTitle: '删除这条批注？',
+      editorHistoryTitle: '历史记录', editorResponseLabel: '回复内容',
+      editorResolvedLabel: '解决说明', editorDeferredLabel: '暂缓原因',
+      threadBadgeUser: '我', threadBadgeAgent: 'Agent',
+      deletedTimes: '{n} 次修改',
+      readOnlyNote: '只读', editRoundTitle: '编辑这条回复', deleteRound: '删除这条回复',
+      editorStatusChangeNote: '修改状态会追加一条带状态标记的消息，历史记录全部保留',
+      editorRoundOpen: '重开', editorRoundResolved: '标记为已解决', editorRoundDeferred: '标记为暂缓',
+      editorRoundStatus: '状态变更',
+      editorReplyToNote: '回复并补充一条消息（历史记录全部保留）',
       copyMdAction: '复制 Markdown（当前筛选）', exportMdAction: '导出 Markdown 文件', exportJsonAction: '导出 feedback.json',
       refreshAction: '刷新磁盘上的 feedback.json', syncAction: '同步 / 绑定本地目录',
       language: '语言', languageAuto: '跟随浏览器（{name}）',
@@ -275,6 +310,15 @@
     'en': {
       brandFallback: 'Prototype Workbench',
       versionA: 'Version', versionB: 'Version B', compareToggle: 'Split Compare', compareToggleTitle: 'Compare two versions side by side', swapTitle: 'Swap versions',
+      swapTitleVertical: 'Swap versions (top & bottom)',
+      compareLayoutTitle: 'Switch the Split Compare layout (side by side / top & bottom)',
+      compareLayoutHorizontal: 'Side by side', compareLayoutVertical: 'Top & bottom',
+      layoutHorizontal: 'Side by side', layoutVertical: 'Top & bottom',
+      toastCompareLayout: 'Compare layout: {layout}',
+      toastCompareLayoutOff: 'Split Compare is off; turn it on before switching the layout',
+      compareLayoutCommand: 'Split Compare: Toggle layout (side by side / top & bottom)',
+      compareLayoutHCommand: 'Split Compare: Side by side',
+      compareLayoutVCommand: 'Split Compare: Top & bottom',
       syncCompare: 'Sync', syncCompareTitle: 'Sync page and scenario across panes',
       scenario: 'Scenario', page: 'Page', manage: 'Versions', manageTitle: 'Version Manager', viewport: 'Viewport', zoom: 'Zoom',
       annotate: 'Annotate', annotateTitle: 'Annotate mode: click preview to note (Esc exits)',
@@ -286,12 +330,23 @@
       editorAddAnother: '+ Add another note here',
       addAnotherTitle: 'This element already has notes; start another new note',
       editorDeleteBtn: 'Delete',
+      editorDeleteReplyBtn: 'Delete reply',
+      editorConfirmDeleteReply: 'Confirm delete reply',
+      editorDeleteReplyTitle: 'Delete this reply?',
       triggerSelectTitle: 'Modifier that triggers annotation on click',
       triggerOptShift: 'Shift+Click', triggerOptAlt: 'Alt+Click', triggerOptControl: 'Ctrl+Click', triggerOptNone: 'Toggle only',
       triggerLabelShift: 'Shift+Click', triggerLabelAlt: 'Alt+Click', triggerLabelControl: 'Ctrl+Click', triggerLabelNone: 'Toggle only',
       toastTrigger: 'Annotation trigger: {label}',
       command: 'Command', paletteTitle: 'Command Palette', commandBarLabel: 'Command Palette…',
-      notes: 'Notes', notesToggleTitle: 'Toggle the notes drawer',
+      notes: 'Notes', notesToggleTitle: 'The notes panel is always visible', notesPanelTitle: 'Notes', closeNotes: 'Exit Split Compare',
+      historyBadge: 'History · Read-only',
+      toastHistoryReadOnly: 'Historical version is read-only. Switch to latest ({v}) to annotate.',
+      toastHistoryPinReadOnly: 'Historical version is view-only. Switch to latest ({v}) to edit.',
+      toastAnnotationRevisit: 'Historical version is view-only. Switch to latest ({v}) to annotate.',
+      historyReadOnlyHint: 'Read-only on historical version',
+      historyReadOnlyTitle: 'Read-only on historical version · switch to latest ({v}) to annotate',
+      latestVersionTag: 'Latest',
+      annotateReadOnlyTitle: 'Not previewing the latest version ({v}); annotations are read-only',
       zoomFit: 'Fit', zoom50: '50%',
       filterAll: 'All', filterOpen: 'Open', filterResolved: 'Resolved', filterDeferred: 'Deferred',
       onlyCurrent: 'Relevant to version',
@@ -337,7 +392,22 @@
       toastCaptureTargetCustom: 'Pick a custom folder when you click Shot',
       annotateModeOn: 'Annotate mode', annotateModeOff: 'Turn off annotate mode',
       openPalette: 'Open command palette',
-      toggleNotes: 'Toggle notes drawer', openNotes: 'Open notes drawer', closeNotes: 'Close notes drawer',
+      reply: 'Reply', send: 'Send', messageEdit: 'Edit', messageDelete: 'Delete',
+      replyPlaceholder: 'Add a reply… (Ctrl+Enter to send)',
+      you: 'You', agent: 'Agent', messageEmpty: 'Message cannot be empty',
+      messageSaved: 'Reply saved', messageDeleted: 'Reply deleted', noteReopened: 'Note reopened',
+      statusChangeOpen: 'Reopened', statusChangeResolved: 'Resolved', statusChangeDeferred: 'Deferred',
+      editorAddRound: 'Add reply', editorAddNote: 'Add note', editorEditNote: 'Edit note',
+      editorDeleteTitle: 'Delete this note?',
+      editorHistoryTitle: 'History', editorResponseLabel: 'Reply',
+      editorResolvedLabel: 'Resolution', editorDeferredLabel: 'Deferral reason',
+      threadBadgeUser: 'You', threadBadgeAgent: 'Agent',
+      deletedTimes: 'edited {n}×',
+      readOnlyNote: 'Read-only', editRoundTitle: 'Edit this reply', deleteRound: 'Delete this reply',
+      editorStatusChangeNote: 'Changing status appends a status-tagged message; history is preserved',
+      editorRoundOpen: 'Reopen', editorRoundResolved: 'Mark resolved', editorRoundDeferred: 'Mark deferred',
+      editorRoundStatus: 'Status change',
+      editorReplyToNote: 'Reply with a new message (history is preserved)',
       copyMdAction: 'Copy Markdown (filtered)', exportMdAction: 'Export Markdown file', exportJsonAction: 'Export feedback.json',
       refreshAction: 'Reload feedback.json from disk', syncAction: 'Sync / bind a local directory',
       language: 'Language', languageAuto: 'Follow browser ({name})',
@@ -808,7 +878,7 @@
     return true;
   }
 
-  const prefsState = { zoom: null, viewport: null, trigger: null, annotateMode: false, paletteEnabled: null, shortcut: null, locale: null, split: false, sync: true, notesOpen: false, showMarkers: true, onlyCurrent: true, onlyVisible: false, controlsDock: 'top' };
+  const prefsState = { zoom: null, viewport: null, trigger: null, annotateMode: false, paletteEnabled: null, shortcut: null, locale: null, split: false, compareLayout: 'horizontal', sync: true, notesOpen: true, showMarkers: true, onlyCurrent: true, onlyVisible: false, controlsDock: 'top' };
   let prefsLoaded = {};
   function readPrefs() {
     try {
@@ -848,8 +918,11 @@
   prefsState.zoom = ZOOMS.some(z => z.id === prefsLoaded.zoom) ? prefsLoaded.zoom : 'fit';
   prefsState.viewport = VIEWPORTS.some(v => v.id === prefsLoaded.viewport) ? prefsLoaded.viewport : (VIEWPORTS.some(v => v.id === CONFIG.defaultViewport) ? CONFIG.defaultViewport : VIEWPORTS[0].id);
   prefsState.split = !!prefsLoaded.split && VERSIONS.length > 1;
+  // AB compare layout: 'horizontal' (side by side, default) or 'vertical' (top & bottom).
+  prefsState.compareLayout = prefsLoaded.compareLayout === 'vertical' ? 'vertical' : 'horizontal';
   prefsState.sync = prefsLoaded.sync !== false;
-  prefsState.notesOpen = !!prefsLoaded.notesOpen;
+  // The notes panel is always visible (v1.2.0); legacy prefs may still say notesOpen:false.
+  prefsState.notesOpen = true;
   prefsState.showMarkers = prefsLoaded.showMarkers !== false;
   // Carry-forward version-relevance filter is ON by default until explicitly
   // unchecked; "visible on page only" is OFF until explicitly checked.
@@ -1017,6 +1090,79 @@
     return { preset, width, height };
   }
 
+  const AUTHORS = ['user', 'agent'];
+  const MAX_MESSAGES = 200;
+  const MESSAGE_ID_RE = /^[A-Za-z0-9_.:-]{1,200}$/;
+  const authorOf = value => (AUTHORS.includes(value) ? value : 'user');
+  // One chat-style round message (mirrors serve.py / protobench.py normalize_message).
+  function normalizeMessage(raw, ordinal, fallbackCreated) {
+    if (!raw || typeof raw !== 'object' || Array.isArray(raw)) return null;
+    const text = typeof raw.text === 'string' ? raw.text.trim().slice(0, NOTE_MAX) : '';
+    if (!text) return null;
+    let id = typeof raw.id === 'string' && MESSAGE_ID_RE.test(raw.id) ? raw.id : `msg-${ordinal}`;
+    const version = typeof raw.version === 'string' && raw.version.trim() ? raw.version.trim().slice(0, 80) : null;
+    const created = typeof raw.createdAt === 'string' && raw.createdAt ? raw.createdAt.slice(0, 80) : fallbackCreated;
+    const updated = typeof raw.updatedAt === 'string' && raw.updatedAt ? raw.updatedAt.slice(0, 80) : created;
+    const msg = { id, author: authorOf(raw.author), version, text, createdAt: created, updatedAt: updated };
+    if (STATUS_SET.has(raw.statusChange)) msg.statusChange = raw.statusChange;
+    return msg;
+  }
+  function normalizeMessages(raw, fallbackCreated) {
+    if (!Array.isArray(raw)) return [];
+    const base = (typeof fallbackCreated === 'string' && fallbackCreated) ? fallbackCreated.slice(0, 80) : nowIso();
+    const out = [];
+    const seen = new Set();
+    for (let i = 0; i < raw.length && out.length < MAX_MESSAGES; i++) {
+      const msg = normalizeMessage(raw[i], i + 1, base);
+      if (!msg) continue;
+      if (seen.has(msg.id)) {
+        let candidate = `${msg.id}-${i + 1}`.slice(0, 200);
+        while (seen.has(candidate)) candidate += 'x';
+        msg.id = candidate;
+      }
+      seen.add(msg.id);
+      out.push(msg);
+    }
+    return out;
+  }
+  // Chat-style round history for a note. Notes without `messages` are auto-migrated:
+  // msg-1 from the original text, msg-2 from a non-empty resolution.summary.
+  function migrateMessages(note, rawAuthor, rawStatusChange) {
+    const created = note.createdAt || nowIso();
+    const msgs = [{
+      id: 'msg-1',
+      author: rawAuthor || 'user',
+      version: note.version || null,
+      text: note.text,
+      createdAt: created,
+      updatedAt: created
+    }];
+    const res = note.resolution;
+    const resSummary = res && typeof res.summary === 'string' ? res.summary.trim() : '';
+    if (res && resSummary) {
+      const resAt = typeof res.resolvedAt === 'string' && res.resolvedAt ? res.resolvedAt.slice(0, 80) : (note.updatedAt || created);
+      const resVer = typeof res.resolvedInVersion === 'string' && res.resolvedInVersion ? res.resolvedInVersion.slice(0, 80) : (note.version || null);
+      const second = {
+        id: 'msg-2',
+        author: authorOf(res.by),
+        version: resVer,
+        text: resSummary.slice(0, NOTE_MAX),
+        createdAt: resAt,
+        updatedAt: resAt
+      };
+      if (note.status === 'resolved' || note.status === 'deferred') second.statusChange = note.status;
+      else if (STATUS_SET.has(rawStatusChange)) second.statusChange = rawStatusChange;
+      msgs.push(second);
+    }
+    return msgs;
+  }
+  // Optional single-message form: { author: 'agent', message: '...' } on add.
+  function messageTextFrom(raw, fallback) {
+    if (typeof raw.message === 'string' && raw.message.trim()) return raw.message.trim().slice(0, NOTE_MAX);
+    if (fallback === undefined) return '';
+    return fallback;
+  }
+
   function normalizeNote(raw, ordinal) {
     if (!raw || typeof raw !== 'object' || Array.isArray(raw)) return null;
     // Legacy field migration (mirrors protobench.py's _normalize_note):
@@ -1039,8 +1185,9 @@
     const rawAnchor = raw.anchor && typeof raw.anchor === 'object' && !Array.isArray(raw.anchor) ? raw.anchor : {};
     const mergedAnchor = { ...legacyAnchor, ...rawAnchor };
     const rawText = typeof raw.text === 'string' ? raw.text : (typeof raw.comment === 'string' ? raw.comment : '');
-    if (!rawText.trim()) return null;
-    const text = rawText.slice(0, NOTE_MAX);
+    const explicitMessages = normalizeMessages(raw.messages, typeof raw.createdAt === 'string' ? raw.createdAt : '');
+    if (!rawText.trim() && !explicitMessages.length) return null;
+    const text = (rawText.trim() ? rawText : explicitMessages[0].text).slice(0, NOTE_MAX);
     let id = typeof raw.id === 'string' && raw.id ? raw.id.slice(0, 180) : '';
     if (!/^[A-Za-z0-9_.:-]{3,180}$/.test(id)) id = 'note-' + Date.now().toString(36) + '-' + ordinal.toString(36);
     const created = typeof raw.createdAt === 'string' && raw.createdAt ? raw.createdAt : (typeof raw.createdAt === 'number' && Number.isFinite(raw.createdAt) ? new Date(raw.createdAt).toISOString() : nowIso());
@@ -1063,6 +1210,29 @@
       state, anchor, text,
       resolution: normalizeResolution(raw.resolution)
     };
+    // Chat-style multi-round history (v1.2.0). Legacy notes (no `messages`) are
+    // auto-migrated so every note always carries at least one round.
+    const messages = explicitMessages.length
+      ? explicitMessages
+      : migrateMessages(note, AUTHORS.includes(raw.author) ? raw.author : null, STATUS_SET.has(raw.statusChange) ? raw.statusChange : null);
+    note.author = AUTHORS.includes(raw.author) ? raw.author : (messages[0]?.author || 'user');
+    note.messages = messages;
+    // Keep legacy fields in lock-step for older readers / tooltips.
+    note.text = messages.length ? messages[0].text : note.text;
+    // A resolved/deferred note always carries a resolution object (derived from
+    // its latest status-change round when the disk payload omitted it).
+    if (!note.resolution && (note.status === 'resolved' || note.status === 'deferred')) {
+      const round = [...messages].reverse().find(m => m.statusChange === note.status && m.author === 'agent')
+        || [...messages].reverse().find(m => m.statusChange === note.status);
+      if (round) {
+        note.resolution = normalizeResolution({
+          summary: round.text,
+          resolvedInVersion: round.version || null,
+          resolvedAt: round.updatedAt || round.createdAt,
+          by: round.author
+        });
+      }
+    }
     return note;
   }
 
@@ -1104,7 +1274,15 @@
       if (!note || typeof note.id !== 'string') return;
       if (!byId.has(note.id)) { byId.set(note.id, note); order.push(note.id); return; }
       const existing = byId.get(note.id);
-      if (parseIso(note.updatedAt) > parseIso(existing.updatedAt)) byId.set(note.id, note);
+      const newer = parseIso(note.updatedAt) > parseIso(existing.updatedAt);
+      if (newer) byId.set(note.id, note);
+      else if (parseIso(note.updatedAt) === parseIso(existing.updatedAt) && note === existing) return;
+      // Same note, identical timestamp, different rounds (e.g. a legacy file
+      // without `messages` arrived next to a migrated local copy): keep the
+      // richer history so a reply is never silently dropped.
+      else if (parseIso(note.updatedAt) === parseIso(existing.updatedAt)
+        && Array.isArray(note.messages) && Array.isArray(existing.messages)
+        && note.messages.length > existing.messages.length) byId.set(note.id, note);
     };
     for (const note of primary) kept(note);
     for (const note of secondary) kept(note);
@@ -1157,6 +1335,13 @@
   }
   readHidden();
   const lookupVersion = id => VERSIONS.find(v => v.id === id);
+  // Latest version (last configured entry): the ONLY version that accepts
+  // annotations. Older snapshots are historical and strictly read-only.
+  const latestVersion = () => (VERSIONS.length ? VERSIONS[VERSIONS.length - 1] : null);
+  const latestVersionId = () => { const v = latestVersion(); return v ? v.id : null; };
+  const isLatestVersion = id => !!id && id === latestVersionId();
+  // Short label for toasts: latest version title when available.
+  const latestVersionLabel = () => { const v = latestVersion(); return v ? versionTitle(v) : ''; };
 
   // Scenario label: optional labels map on either the global scenario entry or
   // the version scenario entry (string OR { label, labels: { "<locale>": "..." } }).
@@ -1265,6 +1450,103 @@
     }
     return sanitizeState(merged) || base || null;
   }
+  /* ---- chat-style note messages (v1.2.0) ---- */
+  // Every note always exposes a non-empty `messages` array (msg-1 or richer).
+  function noteMessages(note) {
+    if (!note) return [];
+    if (!Array.isArray(note.messages) || !note.messages.length) {
+      // Notes created/mutated in memory before normalization (defensive).
+      note.messages = migrateMessages(note, AUTHORS.includes(note.author) ? note.author : null, null);
+    }
+    return note.messages;
+  }
+  // Version a round was authored in (null version = first round).
+  const messageVersion = (note, msg) => (msg && msg.version ? msg.version : (note && note.version ? note.version : null));
+  function nextMessageId(note) {
+    const used = new Set(noteMessages(note).map(m => m.id));
+    let n = note.messages.length + 1;
+    let id = `msg-${n}`;
+    while (used.has(id)) id = `msg-${++n}`;
+    return id;
+  }
+  // A round is editable only when the drawer is interactive (a pane shows the
+  // latest version), the round was authored by the user, AND in the latest version.
+  function messageEditable(note, msg) {
+    if (!isDrawerInteractive()) return false;
+    if (!msg || msg.author !== 'user') return false;
+    return messageVersion(note, msg) === latestVersionId();
+  }
+  // Whole-note delete is allowed only for a latest-version user-only note whose
+  // every round is a user round in the latest version (history is never erased).
+  function canDeleteWholeNote(note) {
+    if (!note || !isDrawerInteractive()) return false;
+    if (note.version !== latestVersionId()) return false;
+    const msgs = noteMessages(note);
+    if (!msgs.length) return false;
+    return msgs.every(m => m.author === 'user' && messageVersion(note, m) === latestVersionId());
+  }
+  // A single-round delete in the editor is never offered for whole-note-deletable
+  // notes (those use the whole-note Delete flow), nor when deleting the round
+  // would leave the note's messages empty (for example a carried-forward or
+  // Agent-originated note that only has one editable user round in v3). Never
+  // call this for a historical / agent round (messageEditable guards that path).
+  function canDeleteRound(note, roundId) {
+    if (!note || !roundId || !isDrawerInteractive()) return false;
+    if (canDeleteWholeNote(note)) return false;
+    const msgs = noteMessages(note);
+    if (msgs.length <= 1) return false;
+    const msg = msgs.find(m => m.id === roundId);
+    if (!msg || !messageEditable(note, msg)) return false;
+    return true;
+  }
+  // Keep legacy `note.text` / `note.resolution` in sync after a mutation.
+  function messageDisplayTime(msg, note) {
+    const iso = msg?.updatedAt || msg?.createdAt || note?.updatedAt || note?.createdAt || '';
+    return formatTimestamp(iso);
+  }
+  const statusChangeLabel = change => (change === 'resolved' ? t('statusChangeResolved') : change === 'deferred' ? t('statusChangeDeferred') : change === 'open' ? t('statusChangeOpen') : '');
+  // Resolution object for a resolved/deferred note derived from its latest
+  // status-tagged round (or the latest agent round). A plain user reply never
+  // becomes the resolution summary.
+  function resolutionFromMessages(note, status, prevResolution) {
+    const msgs = noteMessages(note);
+    const tagged = [...msgs].reverse().find(m => m.statusChange === status);
+    const prev = prevResolution || {};
+    const agentRound = [...msgs].reverse().find(m => m.author === 'agent');
+    const source = tagged || agentRound || null;
+    // A bare status marker round ("已解决"/"暂缓"/"重开") carries no real
+    // summary; keep the previous summary text in that case.
+    const markerRound = tagged && (tagged.text === statusLabel(status) || tagged.text === statusLabel('open') || tagged.text === t('noteReopened'));
+    const summaryText = markerRound ? (typeof prev.summary === 'string' ? prev.summary : '') : (source ? source.text : (typeof prev.summary === 'string' ? prev.summary : ''));
+    // A deferred note never carries a resolvedInVersion (matches the v1.1
+    // legacy save + protobench.py resolve: `resolvedInVersion: null`).
+    const out = {
+      summary: summaryText.slice(0, RES_MAX),
+      resolvedInVersion: status === 'deferred' ? null : ((tagged && tagged.version) || prev.resolvedInVersion || null),
+      resolvedAt: (tagged && (tagged.updatedAt || tagged.createdAt)) || nowIso(),
+      by: tagged ? tagged.author : (agentRound ? 'agent' : (prev.by === 'agent' ? 'agent' : 'user'))
+    };
+    if (status === 'resolved' && prev.resolvedState && typeof prev.resolvedState === 'object'
+      && (!tagged || out.resolvedInVersion === prev.resolvedInVersion)) {
+      const st = sanitizeState(prev.resolvedState);
+      if (st) out.resolvedState = st;
+    }
+    return normalizeResolution(out);
+  }
+  // Sync `note.text` (messages[0]) and `note.resolution` after any mutation.
+  function syncNoteLegacyFields(note) {
+    if (!note) return;
+    const msgs = noteMessages(note);
+    if (msgs.length) {
+      note.author = msgs[0].author;
+      note.text = msgs[0].text;
+    }
+    if (note.status === 'resolved' || note.status === 'deferred') {
+      note.resolution = resolutionFromMessages(note, note.status, note.resolution);
+    } else {
+      note.resolution = null;
+    }
+  }
   // Index of a version in availableVersions() (oldest -> newest), or -1.
   function versionAvailableIndex(verId) {
     if (!verId) return -1;
@@ -1351,7 +1633,18 @@
         const s = Object.entries(note.state).filter(([k, v]) => v !== '' && v !== null && v !== undefined && typeof v !== 'object').slice(0, 8).map(([k, v]) => `${k}=${v}`);
         if (s.length) lines.push(t('markdownBulletMarkdown', { k: t('markdownState'), v: '`' + s.join(' ') + '`' }));
       }
-      lines.push(t('markdownBulletMarkdown', { k: t('notesTitle'), v: note.text.replace(/\r?\n/g, '\n     ') }));
+      // Multi-round chat history: every round with author, version and status change.
+      const rounds = Array.isArray(note.messages) && note.messages.length
+        ? note.messages
+        : [{ id: 'msg-1', author: 'user', version: note.version || null, text: note.text, createdAt: note.createdAt }];
+      rounds.forEach((msg, roundIndex) => {
+        const tags = [];
+        tags.push(msg.author === 'agent' ? t('agent') : t('you'));
+        if (msg.version) tags.push(msg.version);
+        if (msg.statusChange) tags.push(statusChangeLabel(msg.statusChange));
+        const label = `${t('notesTitle')} ${roundIndex + 1} · ${tags.join(' · ')}`;
+        lines.push(t('markdownBulletMarkdown', { k: label, v: String(msg.text || '').replace(/\r?\n/g, '\n     ') }));
+      });
       if (note.resolution && (note.resolution.summary || note.resolution.resolvedInVersion)) {
         const resText = note.resolution.summary ? note.resolution.summary.replace(/\r?\n/g, ' ') : '';
         const resIn = note.resolution.resolvedInVersion ? ' · ' + t('resolvedIn') + ' ' + note.resolution.resolvedInVersion : '';
@@ -1655,6 +1948,8 @@
   const presetSelect = $('#viewportPreset');
   const compareToggle = $('#compareToggle');
   const swapBtn = $('#swapBtn');
+  const compareLayoutBtn = $('#compareLayoutBtn');
+  const annotateCombo = $('#annotateCombo');
   // Version / scenario / page / sync / manage controls live inside each pane
   // header (.pane-head) and are created per pane in makePane(); see PANE_CTRL.
   const onlyCurrentInput = $('#onlyCurrent');
@@ -1664,7 +1959,6 @@
   const stageEl = $('#stage');
   const paletteBtn = $('#paletteBtn');
   const paletteHint = $('#paletteHint');
-  const notesToggle = $('#notesToggle');
   const notesCount = $('#count');
   const annotateToggle = $('#annotateToggle');
   const triggerSelect = $('#triggerSelect');
@@ -1769,19 +2063,20 @@
       syncBtn.addEventListener('click', (e) => { e.preventDefault(); toggleSyncCompare(); });
     }
     const nav = el('div', { class: 'pane-nav' }, badge, versionSelect, manageBtn, syncBtn, scenarioSelect, sceneSelect);
+    const historyBadge = el('span', { class: 'pane-history-badge', hidden: true, text: t('historyBadge') });
     const meta = el('span', { class: 'pane-meta' });
     const close = el('button', { class: 'btn icon-btn pane-close', type: 'button', title: t('closeNotes'), 'aria-label': t('closeNotes'), text: '×' });
     close.addEventListener('click', () => exitSplit());
-    const head = el('div', { class: 'pane-head' }, nav, meta, close);
+    const head = el('div', { class: 'pane-head' }, nav, historyBadge, meta, close);
     // Keep the header from stealing pointer events from the native selects/buttons
     // while still marking this pane as active on any interaction inside it.
     head.addEventListener('pointerdown', () => { if (prefsState.split && activePane !== side) setActivePane(side); }, true);
     const stage = el('div', { class: 'pane-stage mode-fit' });
     const canvas = el('div', { class: 'pane-canvas' });
     stage.append(canvas);
-    const root = el('section', { class: 'pane', dataset: { pane: side, ready: 'false' } }, head, stage);
+    const root = el('section', { class: 'pane', dataset: { pane: side, ready: 'false', historical: 'false' } }, head, stage);
     pane.root = root; pane.head = head; pane.stage = stage; pane.canvas = canvas;
-    pane.meta = meta; pane.closeBtn = close;
+    pane.meta = meta; pane.closeBtn = close; pane.historyBadge = historyBadge;
     pane.nav = nav; pane.versionSelect = versionSelect; pane.scenarioSelect = scenarioSelect; pane.sceneSelect = sceneSelect;
     pane.manageBtn = manageBtn; pane.syncBtn = syncBtn;
     pane.sceneItems = [];
@@ -1805,7 +2100,11 @@
   function setActivePane(side) {
     if (!PANES[side] || activePane === side) return;
     activePane = side;
-    for (const p of Object.values(PANES)) p?.root.classList.toggle('pane-focus', p.side === activePane);
+    for (const p of Object.values(PANES)) {
+      if (!p) continue;
+      p.root.classList.toggle('pane-focus', p.side === activePane);
+      p.root.classList.toggle('active', p.side === activePane);
+    }
     // Per-pane header selects always reflect their own pane, so focusing a pane
     // never needs to rebuild them (rebuilding mid-pointerdown would disturb an
     // opening native <select> dropdown). Only the simulator / palette follow focus.
@@ -1820,6 +2119,7 @@
     if (prefsState.split && !PANES.right) PANES.right = makePane('right');
     if (!prefsState.split && PANES.right) { teardownPane(PANES.right); PANES.right = null; activePane = 'left'; }
     panesEl.classList.toggle('split', !!prefsState.split);
+    applyCompareLayoutAttrs();
     for (const side of paneOrder()) {
       const pane = PANES[side];
       if (pane.root.parentElement !== panesEl) panesEl.append(pane.root);
@@ -1830,8 +2130,10 @@
     for (const p of Object.values(PANES)) {
       if (!p) continue;
       p.closeBtn.hidden = !prefsState.split;
-      p.root.classList.toggle('pane-focus', prefsState.split && p.side === activePane);
-      if (!prefsState.split) p.root.classList.remove('pane-focus');
+      const active = prefsState.split && p.side === activePane;
+      p.root.classList.toggle('pane-focus', active);
+      p.root.classList.toggle('active', active);
+      if (!prefsState.split) { p.root.classList.remove('pane-focus'); p.root.classList.remove('active'); }
     }
     topbarCanvasEl?.classList.toggle('is-split', !!prefsState.split);
     renderSimulator();
@@ -1902,6 +2204,7 @@
     pane.captureWaiters.clear();
     pane.root.dataset.ready = 'false';
     pane.root.classList.remove('errored');
+    pane.root.dataset.historical = isLatestVersion(v.id) ? 'false' : 'true';
 
     const frame = document.createElement('iframe');
     frame.className = 'pane-frame';
@@ -1921,8 +2224,9 @@
     renderPaneSceneSelect(pane);
     renderSimulator();
     // The pane's version/scenario scope changed: refresh the version-relevant
-    // drawer list and the live connectors right away.
-    if (!drawerEl.hidden) renderNotes();
+    // drawer list, the read-only annotate gate and the live connectors right away.
+    renderNotes();
+    syncAnnotateReadOnly();
     scheduleConnectors();
 
     if (!opts.note && !opts.canvas) {
@@ -1943,6 +2247,16 @@
     const v = lookupVersion(pane.version);
     if (!v) { pane.meta.replaceChildren(); return; }
     pane.root.dataset.ready = pane.ready ? 'true' : 'false';
+    // Historical (non-latest) versions are strictly read-only: warm amber frame
+    // tint + pill so they stand out immediately from the neutral latest pane.
+    const historical = !isLatestVersion(pane.version);
+    pane.root.dataset.historical = historical ? 'true' : 'false';
+    if (pane.historyBadge) {
+      pane.historyBadge.hidden = !historical;
+      pane.historyBadge.textContent = t('historyBadge');
+      pane.historyBadge.title = t('historyReadOnlyTitle', { v: latestVersionLabel() });
+    }
+    pane.root.title = historical ? t('historyReadOnlyTitle', { v: latestVersionLabel() }) : '';
     const vp = activeViewport();
     const viewLabel = vp.width && vp.height ? `${vp.width}×${vp.height}` : t('zoomFit');
     const zoomLabel = vp.width && vp.height ? (prefsState.zoom === 'fit' ? Math.round(pane.scale * 100) + '%' : Math.round((Number(prefsState.zoom) || 1) * 100) + '%') : '';
@@ -2036,16 +2350,10 @@
   }
 
   function broadcastSettings() {
-    const payload = {
-      type: 'settings',
-      settings: {
-        annotateMode: prefsState.annotateMode,
-        trigger: prefsState.trigger,
-        paletteEnabled: prefsState.paletteEnabled,
-        paletteShortcut: prefsState.shortcut
-      }
-    };
-    for (const side of paneOrder()) sendToPane(PANES[side], payload);
+    for (const side of paneOrder()) {
+      const pane = PANES[side];
+      if (pane) sendToPane(pane, paneSettingsPayload(pane));
+    }
   }
 
   function focusActiveFrame() {
@@ -2102,6 +2410,8 @@
     if (!verId) return true;
     // Rule 1: born here.
     if (note.version === verId) return true;
+    // Rule 1b: any chat round of this note was authored in this version.
+    if (Array.isArray(note.messages) && note.messages.some(m => m && m.version === verId)) return true;
     // Rule 2: resolved here (outcome of an earlier note landed in this version).
     if (note.status === 'resolved' && note.resolution && note.resolution.resolvedInVersion === verId) return true;
     const curIdx = versionIndex(verId);
@@ -2130,11 +2440,13 @@
   function syncMarkersForPane(pane) {
     if (!pane || !pane.ready || !pane.frameWin) return;
     const visible = !!prefsState.showMarkers;
+    const readOnly = !paneIsLatest(pane);
     const strings = {
-      hintClickEdit: t('markerHintEdit'),
-      hintClickAdd: t('markerHintAdd'),
+      hintClickEdit: readOnly ? t('historyReadOnlyHint') : t('markerHintEdit'),
+      hintClickAdd: readOnly ? t('historyReadOnlyHint') : t('markerHintAdd'),
       moreFmt: t('markerMoreFmt'),
-      resolvedInFmt: t('markerResolvedInFmt')
+      resolvedInFmt: t('markerResolvedInFmt'),
+      readOnlyHint: readOnly ? t('historyReadOnlyHint') : ''
     };
     // Relevance to this pane's version (NOT pins visibility): layout reporting
     // for `#onlyVisible` and the connectors must work even with pins OFF.
@@ -2143,7 +2455,7 @@
       index: i + 1,
       status: markerStatus(note.status),
       statusLabel: statusLabel(note.status),
-      text: String(note.text || '').trim().slice(0, MARKER_TEXT_MAX),
+      text: String((note.messages && note.messages[0] ? note.messages[0].text : note.text) || '').trim().slice(0, MARKER_TEXT_MAX),
       summary: note.resolution && note.resolution.summary ? String(note.resolution.summary).trim().slice(0, MARKER_TEXT_MAX) : '',
       resolvedInVersion: note.resolution && note.resolution.resolvedInVersion ? note.resolution.resolvedInVersion : null,
       exactIdOnly: note.version !== pane.version,
@@ -2154,7 +2466,7 @@
       },
       updatedAt: parseIso(note.updatedAt)
     }));
-    sendToPane(pane, { type: 'markers', visible, items, strings });
+    sendToPane(pane, { type: 'markers', visible, items, strings, readOnly });
     if (hoveredNoteId) sendToPane(pane, { type: 'hoverNote', noteId: hoveredNoteId });
   }
   function syncMarkersAll() {
@@ -2201,6 +2513,7 @@
       showUnavailable(t('noVersions'));
       compareToggle.hidden = true;
       swapBtn.hidden = true;
+      if (compareLayoutBtn) compareLayoutBtn.hidden = true;
       for (const side of ['left', 'right']) {
         const pane = PANES[side];
         if (!pane) { const c = PANE_CTRL[side]; if (c) { c.versionSelect.disabled = true; c.scenarioSelect.disabled = true; c.sceneSelect.disabled = true; } continue; }
@@ -2213,6 +2526,7 @@
     compareToggle.hidden = options.length < 2;
     compareToggle.setAttribute('aria-pressed', String(!!prefsState.split));
     swapBtn.hidden = !prefsState.split;
+    if (compareLayoutBtn) compareLayoutBtn.hidden = !prefsState.split;
     const leftPane = PANES.left;
     if (leftPane) {
       fillVersionSelect(leftPane.versionSelect, leftPane.version || prefsState.leftVersion);
@@ -2792,7 +3106,10 @@
         pane.root.dataset.ready = 'true';
         try { pane.frameWin = pane.frame?.contentWindow || null; } catch { pane.frameWin = null; }
         syncView(pane);
-        broadcastSettings();
+        // Per-pane settings: historical panes receive readOnly:true and annotateMode:false.
+        sendToPane(pane, paneSettingsPayload(pane));
+        renderPaneHead(pane);
+        syncAnnotateReadOnly();
         const pending = pane.pendingNote;
         const canvas = pane.pendingCanvas;
         pane.pendingNote = null; pane.pendingCanvas = null;
@@ -2882,6 +3199,9 @@
       case 'annotate': {
         if (editorEl.open || managerEl.open || paletteEl.open) break;
         if (!pane.version) break;
+        // Historical (non-latest) versions are strictly read-only: never open
+        // the add dialog for them.
+        if (!isLatestVersion(pane.version)) { noteToastReadOnly(); break; }
         const anchor = normalizeAnchor(msg.anchor || {});
         const state = sanitizeState(msg.state) || { page: '', section: '' };
         if (!anchor || !state.page) { notify(t('toastStateUnregistered')); break; }
@@ -2902,6 +3222,14 @@
         // Sent by the bridge for (a) a corner-badge click without the annotate
         // gesture (openEditor:false) or (b) an annotate click on an element
         // that already carries `open` notes (openEditor:true, captureData).
+        // Trigger-clicking an existing pin on a historical pane must NOT open
+        // the Edit dialog: focus the note card in read-only mode + toast.
+        if (msg.openEditor && !isLatestVersion(pane.version)) {
+          const note = feedback.notes.find(n => n.id === msg.noteId);
+          if (note) focusNoteFromMarker(pane, msg, note.id);
+          noteToastReadOnly();
+          break;
+        }
         if (msg.openEditor) {
           if (editorEl.open || managerEl.open || paletteEl.open) break;
           const note = feedback.notes.find(n => n.id === msg.noteId);
@@ -3011,18 +3339,14 @@
   let draft = null;
   let editorStatusChoice = 'open';
 
+  // v1.2.0: the Notes panel is ALWAYS visible (no top-right toggle, no close
+  // button). setDrawer() stays safe for legacy callers: it re-shows the panel
+  // when hidden and never hides it.
   function setDrawer(open) {
-    prefsState.notesOpen = !!open;
-    prefsLoaded.notesOpen = prefsState.notesOpen;
-    savePrefs();
-    drawerEl.hidden = !open;
-    notesToggle.setAttribute('aria-expanded', String(!!open));
-    if (open) renderNotes();
-    else {
-      // Closing the drawer clears the hovered card spotlight.
-      hoveredFocusNote = null;
-      if (hoveredNoteId) setHoveredNote(null);
-    }
+    void open;
+    prefsState.notesOpen = true;
+    if (drawerEl.hidden) drawerEl.hidden = false;
+    renderNotes();
     scheduleConnectors();
   }
 
@@ -3137,12 +3461,17 @@
   function buildResolutionCallout(note, card) {
     if (!note.resolution) return null;
     const isDeferred = note.status === 'deferred';
-    const wrap = el('div', { class: 'resolution-callout' + (isDeferred ? ' deferred-view' : '') });
+    // The resolution summary is typically already rendered as a chat round in
+    // .note-thread. When an identical message exists there, collapse this block
+    // into a compact metadata/navigation action bar instead of duplicating it.
+    const summary = String(note.resolution.summary == null ? '' : note.resolution.summary).trim();
+    const duplicateSummary = !!summary && noteMessages(note).some(msg => String(msg.text == null ? '' : msg.text).trim() === summary);
+    const wrap = el('div', { class: 'resolution-callout' + (isDeferred ? ' deferred-view' : '') + (duplicateSummary ? ' is-compact' : '') });
     const head = el('div', { class: 'res-head' });
     head.append(el('span', { text: '✓ ' + t('resolutionTitle') }));
     head.append(el('span', { class: 'res-by', text: note.resolution.by === 'agent' ? t('byAgent') : t('byUser') }));
     wrap.append(head);
-    if (note.resolution.summary) wrap.append(el('div', { class: 'res-summary', text: note.resolution.summary }));
+    if (summary && !duplicateSummary) wrap.append(el('div', { class: 'res-summary', text: note.resolution.summary }));
     const resId = note.resolution.resolvedInVersion;
     if (resId) {
       const target = resolvedJumpTarget(note);
@@ -3197,6 +3526,195 @@
     return wrap;
   }
 
+  /* ---- card / editor inline UI state (survives re-render) ---- */
+  let replyDraftNoteId = null;        // note whose inline reply composer is open
+  let messageEditing = null;          // { noteId, msgId } when a round is being edited inline
+  let editorFocusRoundId = null;      // round highlighted in the editor dialog history
+  let editorEditingRoundId = null;    // round being edited from the editor dialog
+  let editorDeleteRoundId = null;     // round awaiting delete confirmation inside the editor
+
+  // True when the drawer/canvas accepts mutations: at least one active visible
+  // pane shows the latest version (single latest pane, or split with latest pane).
+  function isDrawerInteractive() {
+    return paneOrder().some(side => paneIsLatest(PANES[side]));
+  }
+  // Guard used by every drawer/editor mutation path.
+  function ensureInteractive() {
+    if (isDrawerInteractive()) return true;
+    noteToastReadOnly();
+    return false;
+  }
+
+  /* ---- chat-round mutations (all guarded by isDrawerInteractive) ---- */
+  // Append a new user round in the latest version. Replying to a resolved or
+  // deferred note reopens it (statusChange:'open'), clears `resolution` and
+  // keeps every prior round — including agent resolutions — intact.
+  function appendUserMessage(note, text) {
+    const value = String(text == null ? '' : text).trim();
+    if (!value) return null;
+    const latestId = latestVersionId();
+    const now = nowIso();
+    const msgs = noteMessages(note);
+    const msg = { id: nextMessageId(note), author: 'user', version: latestId, text: value.slice(0, NOTE_MAX), createdAt: now, updatedAt: now };
+    const wasSettled = note.status === 'resolved' || note.status === 'deferred';
+    if (wasSettled) { msg.statusChange = 'open'; note.status = 'open'; }
+    msgs.push(msg);
+    syncNoteLegacyFields(note);
+    note.updatedAt = now;
+    return msg;
+  }
+  // Change a note's status: appends a status-tagged user round when the note
+  // already has rounds in the latest version, keeping the whole history.
+  function changeNoteStatus(note, status, { summary = null, resolvedIn = null } = {}) {
+    if (!note || !STATUS_SET.has(status)) return false;
+    if (note.status === status) return false;
+    const latestId = latestVersionId();
+    const now = nowIso();
+    const prev = note.resolution || null;
+    const nextStatus = status;
+    const msgs = noteMessages(note);
+    let tagged = null;
+    // Every status transition appends its own tagged round so the chat history
+    // records when the state changed. The round text is the resolution summary
+    // (resolved/deferred) or a localized reopen marker.
+    const summaryText = String(summary == null ? '' : summary).trim().slice(0, RES_MAX);
+    const taggedText = nextStatus === 'open'
+      ? (summaryText || t('noteReopened'))
+      : (summaryText || statusLabel(nextStatus));
+    tagged = {
+      id: nextMessageId(note),
+      author: 'user', version: latestId,
+      text: taggedText, createdAt: now, updatedAt: now,
+      statusChange: nextStatus
+    };
+    msgs.push(tagged);
+    note.status = nextStatus;
+    note.updatedAt = now;
+    // Maintain the legacy resolution object.
+    if (nextStatus === 'resolved' || nextStatus === 'deferred') {
+      const prevRes = prev || {};
+      const resIn = nextStatus === 'deferred' ? null : (resolvedIn !== null && resolvedIn !== undefined ? (resolvedIn || null) : (prevRes.resolvedInVersion || latestId));
+      const out = {
+        summary: (summaryText || (prevRes.summary || '')).slice(0, RES_MAX),
+        resolvedInVersion: resIn,
+        resolvedAt: now,
+        by: 'user'
+      };
+      if (nextStatus === 'resolved' && prevRes.resolvedState && typeof prevRes.resolvedState === 'object' && prevRes.resolvedInVersion === resIn) {
+        const st = sanitizeState(prevRes.resolvedState);
+        if (st) out.resolvedState = st;
+      }
+      note.resolution = normalizeResolution(out);
+    } else {
+      note.resolution = null;
+    }
+    // In re-open case, legacy fields: text stays messages[0].
+    note.text = (msgs[0] && msgs[0].text) || note.text || '';
+    return true;
+  }
+  function afterNoteMutation(note, message) {
+    if (selectedNote && selectedNote.id !== note?.id) selectedNote = note;
+    else if (note) selectedNote = note;
+    saveLocalFeedback();
+    renderAll();
+    schedulePersist();
+    if (message) notify(message);
+  }
+  function editNoteMessage(note, msgId, text) {
+    const value = String(text == null ? '' : text).trim();
+    if (!value) return false;
+    const msg = noteMessages(note).find(m => m.id === msgId);
+    if (!msg) return false;
+    if (msg.text === value) return false;
+    msg.text = value.slice(0, NOTE_MAX);
+    msg.updatedAt = nowIso();
+    note.updatedAt = msg.updatedAt;
+    syncNoteLegacyFields(note);
+    return true;
+  }
+  function deleteNoteMessage(note, msgId) {
+    const msgs = noteMessages(note);
+    const index = msgs.findIndex(m => m.id === msgId);
+    if (index < 0) return false;
+    const [removed] = msgs.splice(index, 1);
+    if (!msgs.length) {
+      // The round was the note's only content: delete the note itself.
+      feedback.notes = feedback.notes.filter(n => n.id !== note.id);
+      if (selectedNote && selectedNote.id === note.id) selectedNote = null;
+      return true;
+    }
+    // Recompute updatedAt from the latest remaining round.
+    const latest = msgs.reduce((acc, m) => Math.max(acc, parseIso(m.updatedAt || m.createdAt)), 0);
+    note.updatedAt = latest ? new Date(latest).toISOString() : nowIso();
+    syncNoteLegacyFields(note);
+    // A status tagged on the removed round no longer applies: derive status
+    // from the newest remaining statusChange (or fall back to 'open').
+    if (removed.statusChange && removed.statusChange === note.status) {
+      const prevTagged = [...msgs].reverse().find(m => m.statusChange);
+      note.status = prevTagged ? prevTagged.statusChange : 'open';
+      syncNoteLegacyFields(note);
+    }
+    return true;
+  }
+
+  function buildNoteMessage(note, msg, index) {
+    const isAgent = msg.author === 'agent';
+    const ver = messageVersion(note, msg);
+    const editable = messageEditable(note, msg);
+    const wrap = el('div', { class: 'note-msg ' + (isAgent ? 'is-agent' : 'is-user'), dataset: { msgId: msg.id, author: isAgent ? 'agent' : 'user', version: ver || '' } });
+    const meta = el('div', { class: 'note-msg-meta' });
+    meta.append(el('span', { class: 'note-msg-role', text: isAgent ? t('threadBadgeAgent') : t('threadBadgeUser') }));
+    if (ver) meta.append(el('span', { class: 'note-msg-ver', text: ver, title: (lookupVersion(ver) ? versionTitle(lookupVersion(ver)) : ver) + (isLatestVersion(ver) ? ' · ' + t('latestVersionTag') : '') }));
+    if (msg.statusChange) meta.append(el('span', { class: 'note-msg-status sc-' + msg.statusChange, text: statusChangeLabel(msg.statusChange), title: t('editorRoundStatus') }));
+    meta.append(el('span', { class: 'note-msg-time', text: messageDisplayTime(msg, note) }));
+    if (editable) {
+      const tools = el('span', { class: 'note-msg-tools' });
+      const editBtn = el('button', { type: 'button', class: 'msg-btn msg-edit', title: t('editRoundTitle'), text: t('messageEdit') });
+      editBtn.addEventListener('click', (e) => { e.stopPropagation(); e.preventDefault(); messageEditing = { noteId: note.id, msgId: msg.id }; replyDraftNoteId = null; renderNotes(); });
+      const delBtn = el('button', { type: 'button', class: 'msg-btn msg-del', title: t('deleteRound'), text: t('messageDelete') });
+      delBtn.addEventListener('click', (e) => {
+        e.stopPropagation(); e.preventDefault();
+        if (!noteMessages(note).some(m => m.id === msg.id)) return;
+        deleteNoteMessage(note, msg.id);
+        afterNoteMutation(note, t('messageDeleted'));
+      });
+      tools.append(editBtn, delBtn);
+      meta.append(tools);
+    }
+    wrap.append(meta);
+    const editing = messageEditing && messageEditing.noteId === note.id && messageEditing.msgId === msg.id;
+    if (editing) {
+      const ta = el('textarea', { class: 'msg-edit-input', rows: '3', maxlength: String(NOTE_MAX), title: t('editRoundTitle') });
+      ta.value = msg.text;
+      const bar = el('div', { class: 'note-reply-actions' });
+      const err = el('span', { class: 'note-reply-err', role: 'alert' });
+      const save = el('button', { type: 'button', class: 'btn primary note-reply-send', text: t('save') });
+      const cancel = el('button', { type: 'button', class: 'btn note-reply-cancel', text: t('cancel') });
+      const commit = () => {
+        const value = ta.value.trim();
+        if (!value) { err.textContent = t('messageEmpty'); ta.focus(); return; }
+        const changed = editNoteMessage(note, msg.id, value);
+        messageEditing = null;
+        if (changed) afterNoteMutation(note, t('messageSaved'));
+        else renderNotes();
+      };
+      save.addEventListener('click', (e) => { e.stopPropagation(); commit(); });
+      cancel.addEventListener('click', (e) => { e.stopPropagation(); messageEditing = null; renderNotes(); });
+      ta.addEventListener('keydown', (e) => {
+        if (e.key === 'Escape') { e.preventDefault(); e.stopPropagation(); messageEditing = null; renderNotes(); }
+        else if (e.key === 'Enter' && (e.ctrlKey || e.metaKey)) { e.preventDefault(); commit(); }
+      });
+      ta.addEventListener('click', (e) => e.stopPropagation());
+      bar.append(err, cancel, save);
+      wrap.append(ta, bar);
+      setTimeout(() => { try { ta.focus(); ta.select(); } catch { /* ignore */ } }, 0);
+    } else {
+      wrap.append(el('div', { class: 'note-msg-text', text: msg.text }));
+    }
+    void index;
+    return wrap;
+  }
+
   function renderNotes() {
     const list = filteredNotes();
     const counts = countByStatus();
@@ -3220,11 +3738,17 @@
     }
     empty.hidden = true;
     const activeVersion = PANES.left?.version || null;
+    const interactive = isDrawerInteractive();
+    const latestId = latestVersionId();
     const cards = list.map(note => {
-      const card = el('li', { class: 'note' + (note === selectedNote ? ' current' : '') + (note.id === focusedNoteId ? ' note-focused' : ''), dataset: { noteId: note.id, status: note.status } });
+      const card = el('li', { class: 'note' + (note === selectedNote ? ' current' : '') + (note.id === focusedNoteId ? ' note-focused' : '') + (interactive ? '' : ' is-readonly'), dataset: { noteId: note.id, status: note.status, interactive: interactive ? 'true' : 'false' } });
       const top = el('div', { class: 'note-top' });
-      const pill = el('button', { type: 'button', class: 'status-pill ' + note.status, title: t('editorStatus'), text: statusLabel(note.status) });
-      pill.addEventListener('click', (e) => { e.stopPropagation(); cycleStatus(note); });
+      const pill = el('button', { type: 'button', class: 'status-pill ' + note.status, title: interactive ? t('editorStatus') : t('historyReadOnlyHint'), text: statusLabel(note.status), disabled: !interactive ? '' : null, 'aria-disabled': interactive ? 'false' : 'true' });
+      pill.addEventListener('click', (e) => {
+        e.stopPropagation();
+        if (!isDrawerInteractive()) { noteToastReadOnly(); return; }
+        cycleStatus(note);
+      });
       top.append(pill);
       // A note authored on an earlier version that still applies here (or is
       // reworked later) shows a crisp "from vN" carry-forward badge.
@@ -3240,32 +3764,95 @@
       card.append(top);
       const locationText = noteLocationText(note);
       if (locationText) card.append(el('div', { class: 'note-scene', text: locationText }));
-      const jump = el('button', { type: 'button', class: 'note-jump', title: t('jump') });
-      jump.addEventListener('click', () => {
+      // The jump hit-area wraps the message thread (kept as a div, not a
+      // <button>, so per-message Edit/Delete buttons are never nested).
+      const jump = el('div', { class: 'note-jump', role: 'button', tabindex: '0', title: t('jump') });
+      const doJump = () => {
         const target = resolvedJumpTarget(note);
         if (target) jumpToResolvedNote(note, target);
         else jumpToNote(note);
+      };
+      jump.addEventListener('click', (e) => {
+        if (e.target instanceof Element && e.target.closest('button, textarea, input, select, a')) return;
+        doJump();
       });
-      const textNode = el('div', { class: 'note-text', text: note.text });
-      jump.append(textNode);
+      jump.addEventListener('keydown', (e) => {
+        if (e.key !== 'Enter' && e.key !== ' ') return;
+        if (e.target !== jump) return;
+        e.preventDefault();
+        doJump();
+      });
+      // Chat-style thread: every round chronologically as its own message block.
+      const thread = el('div', { class: 'note-thread' });
+      const msgs = noteMessages(note);
+      msgs.forEach((msg, i) => thread.append(buildNoteMessage(note, msg, i)));
+      jump.append(thread);
       jump.setAttribute('aria-current', String(note === selectedNote));
       card.append(jump);
       const res = buildResolutionCallout(note, card);
       if (res) card.append(res);
-      const actions = el('div', { class: 'note-actions' });
-      const switcher = el('div', { class: 'status-switcher' });
-      for (const s of ['open', 'resolved', 'deferred']) {
-        const seg = el('button', { type: 'button', class: 'seg', dataset: { status: s }, 'aria-pressed': String(note.status === s), title: statusLabel(s), text: statusLabel(s) });
-        seg.addEventListener('click', (e) => { e.stopPropagation(); setStatus(note, s); });
-        switcher.append(seg);
+      // ---- card actions: ONLY when a latest-version pane is on screen ----
+      if (interactive) {
+        const actions = el('div', { class: 'note-actions' });
+        const switcher = el('div', { class: 'status-switcher' });
+        for (const s of ['open', 'resolved', 'deferred']) {
+          const seg = el('button', { type: 'button', class: 'seg', dataset: { status: s }, 'aria-pressed': String(note.status === s), title: statusLabel(s), text: statusLabel(s) });
+          seg.addEventListener('click', (e) => { e.stopPropagation(); setStatus(note, s); });
+          switcher.append(seg);
+        }
+        actions.append(switcher);
+        const replyBtn = el('button', { type: 'button', class: 'btn note-btn-reply', dataset: { action: 'reply' }, 'aria-expanded': String(replyDraftNoteId === note.id), title: t('editorReplyToNote'), text: t('reply') });
+        replyBtn.addEventListener('click', (e) => {
+          e.stopPropagation();
+          if (!isDrawerInteractive()) { noteToastReadOnly(); return; }
+          messageEditing = null;
+          replyDraftNoteId = replyDraftNoteId === note.id ? null : note.id;
+          renderNotes();
+          if (replyDraftNoteId === note.id) {
+            const box = $('#notes .note[data-note-id="' + CSS.escape(note.id) + '"] .note-reply-input');
+            if (box) { try { box.focus(); box.scrollIntoView({ block: 'nearest' }); } catch { /* ignore */ } }
+          }
+        });
+        actions.append(replyBtn);
+        const editBtn = el('button', { type: 'button', class: 'btn note-btn-edit', text: t('edit') });
+        editBtn.addEventListener('click', (e) => { e.stopPropagation(); openEditor(note, 'edit'); });
+        actions.append(editBtn);
+        if (canDeleteWholeNote(note)) {
+          const delBtn = el('button', { type: 'button', class: 'btn note-btn-del', text: t('del') });
+          delBtn.addEventListener('click', (e) => { e.stopPropagation(); openEditor(note, 'delete'); });
+          actions.append(delBtn);
+        }
+        card.append(actions);
+        // Inline reply composer: appends a new latest-version round only.
+        if (replyDraftNoteId === note.id) {
+          const box = el('div', { class: 'note-reply-box' });
+          const ta = el('textarea', { class: 'note-reply-input', rows: '2', maxlength: String(NOTE_MAX), placeholder: t('replyPlaceholder'), 'aria-label': t('reply') });
+          const err = el('span', { class: 'note-reply-err', role: 'alert' });
+          const bar = el('div', { class: 'note-reply-actions' });
+          const send = el('button', { type: 'button', class: 'btn primary note-reply-send', text: t('send') });
+          const cancel = el('button', { type: 'button', class: 'btn note-reply-cancel', text: t('cancel') });
+          const commit = () => {
+            if (!isDrawerInteractive()) { noteToastReadOnly(); return; }
+            const value = ta.value.trim();
+            if (!value) { err.textContent = t('messageEmpty'); ta.focus(); return; }
+            const before = note.status;
+            const msg = appendUserMessage(note, value);
+            if (!msg) return;
+            replyDraftNoteId = null;
+            afterNoteMutation(note, before === 'open' ? t('messageSaved') : t('noteReopened'));
+          };
+          send.addEventListener('click', (e) => { e.stopPropagation(); commit(); });
+          cancel.addEventListener('click', (e) => { e.stopPropagation(); replyDraftNoteId = null; renderNotes(); });
+          ta.addEventListener('keydown', (e) => {
+            if (e.key === 'Escape') { e.preventDefault(); e.stopPropagation(); replyDraftNoteId = null; renderNotes(); }
+            else if (e.key === 'Enter' && (e.ctrlKey || e.metaKey)) { e.preventDefault(); commit(); }
+          });
+          ta.addEventListener('click', (e) => e.stopPropagation());
+          bar.append(err, cancel, send);
+          box.append(ta, bar);
+          card.append(box);
+        }
       }
-      actions.append(switcher);
-      const editBtn = el('button', { type: 'button', class: 'btn note-btn-edit', text: t('edit') });
-      editBtn.addEventListener('click', (e) => { e.stopPropagation(); openEditor(note, 'edit'); });
-      const delBtn = el('button', { type: 'button', class: 'btn note-btn-del', text: t('del') });
-      delBtn.addEventListener('click', (e) => { e.stopPropagation(); openEditor(note, 'delete'); });
-      actions.append(editBtn, delBtn);
-      card.append(actions);
       // Hover / focus a card to spotlight its connector curve (and dim the rest).
       card.addEventListener('mouseenter', () => setHoveredNote(note.id));
       card.addEventListener('mouseleave', () => { if (hoveredNoteId === note.id) setHoveredNote(null); });
@@ -3274,6 +3861,7 @@
         if (e.relatedTarget && card.contains(e.relatedTarget)) return;
         if (hoveredFocusNote === note.id) { hoveredFocusNote = null; scheduleConnectors(); }
       });
+      void latestId;
       return card;
     });
     listEl.replaceChildren(...cards);
@@ -3341,24 +3929,9 @@
 
   function setStatus(note, status) {
     if (!note || !STATUS_SET.has(status)) return;
+    if (!ensureInteractive()) return;
     if (note.status === status) return;
-    note.status = status;
-    note.updatedAt = nowIso();
-    if (status === 'resolved' || status === 'deferred') {
-      const prev = note.resolution || {};
-      note.resolution = {
-        summary: typeof prev.summary === 'string' ? prev.summary : '',
-        resolvedInVersion: prev.resolvedInVersion || null,
-        resolvedAt: nowIso(),
-        by: prev.by === 'agent' ? 'agent' : 'user'
-      };
-      if (status === 'resolved' && prev.resolvedState && typeof prev.resolvedState === 'object') {
-        const st = sanitizeState(prev.resolvedState);
-        if (st) note.resolution.resolvedState = st;
-      }
-    } else if (status === 'open') {
-      note.resolution = null;
-    }
+    if (!changeNoteStatus(note, status)) return;
     saveLocalFeedback();
     renderAll();
     schedulePersist();
@@ -3580,7 +4153,7 @@
   }
 
   /* ------------------------------------------------------------------ *
-   * 13. Editor dialog
+   * 13. Editor dialog (thread-aware: append round / edit round / status)
    * ------------------------------------------------------------------ */
   const editorTitle = $('#editorTitle');
   const editorContext = $('#context');
@@ -3601,74 +4174,204 @@
   const editorDeleteBtn = $('#editorDeleteBtn');
 
   // Progressive disclosure for the editor dialog:
-  //  - add / delete mode: only the note text (add) or the delete preview;
-  //  - edit mode: note text + status picker, plus the resolution fields only
-  //    when the chosen status actually carries a resolution (resolved/deferred).
+  //  - add mode: note text only (first user round in the latest version);
+  //  - edit mode (trigger-click on an existing note): read-only history in
+  //    #editorThread + reply/round textarea + status picker. #editorDeleteBtn
+  //    deletes only the round being edited, or the whole note when the note
+  //    qualifies for whole-note deletion (latest-version user-only note);
+  //  - delete mode: the note text preview only;
+  //  - readonly mode: history + text, no fields (historical pane, view-only).
   function syncEditorFields() {
     const mode = draft ? draft.mode : null;
     const editing = mode === 'edit';
-    editorFields.hidden = mode === 'delete';
-    statusRow.hidden = !editing;
-    const showResolution = editing && (editorStatusChoice === 'resolved' || editorStatusChoice === 'deferred');
+    const interactive = isDrawerInteractive();
+    const readOnlyMode = mode === 'readonly';
+    const note = draft ? draft.note : null;
+    const confirmingRoundDelete = !!(editing && note && editorDeleteRoundId && canDeleteRound(note, editorDeleteRoundId));
+    editorFields.hidden = mode === 'delete' || readOnlyMode || confirmingRoundDelete;
+    statusRow.hidden = !editing || !interactive || confirmingRoundDelete;
+    const showResolution = editing && interactive && !confirmingRoundDelete && (editorStatusChoice === 'resolved' || editorStatusChoice === 'deferred');
     const resolving = editorStatusChoice === 'resolved';
     resolutionRow.hidden = !showResolution;
-    resolvedInRow.hidden = !(editing && resolving);
+    resolvedInRow.hidden = !(editing && interactive && !confirmingRoundDelete && resolving);
     if (editing) {
-      resolutionLabel.textContent = resolving ? t('editorResolution') : t('editorDeferral');
+      resolutionLabel.textContent = resolving ? t('editorResolvedLabel') : t('editorDeferredLabel');
       resolutionSummary.placeholder = resolving ? t('editorResolutionPlaceholder') : t('editorDeferralPlaceholder');
       resolvedInLabel.textContent = t('editorResolvedIn');
       editorStatusLabel.textContent = t('editorStatus');
+      // Reflect the chosen status on the #statusPicker segmented buttons.
+      for (const seg of $$('#statusPicker .seg')) {
+        seg.setAttribute('aria-pressed', String(seg.dataset.status === editorStatusChoice));
+      }
     }
-    if (editorDeleteBtn) editorDeleteBtn.hidden = !editing;
-    for (const seg of $$('#statusPicker .seg')) seg.setAttribute('aria-pressed', String(seg.dataset.status === editorStatusChoice));
+    const roundMode = editing && !!note && !canDeleteWholeNote(note)
+      && !!(editorEditingRoundId || confirmingRoundDelete);
+    let canDelete = false;
+    if (editing && interactive && note) {
+      if (editorEditingRoundId) canDelete = canDeleteRound(note, editorEditingRoundId);
+      else if (confirmingRoundDelete) canDelete = true;
+      else canDelete = canDeleteWholeNote(note);
+    }
+    if (editorDeleteBtn) {
+      if (confirmingRoundDelete) {
+        // In the confirm preview the footer confirm button is the single
+        // destructive action; hide the redundant delete button.
+        editorDeleteBtn.hidden = true;
+      } else {
+        editorDeleteBtn.hidden = !canDelete;
+        editorDeleteBtn.textContent = roundMode ? t('editorDeleteReplyBtn') : t('editorDeleteBtn');
+        editorDeleteBtn.dataset.deleteKind = roundMode ? 'round' : 'note';
+      }
+    }
+    if (editorDeletePreview) {
+      if (confirmingRoundDelete) {
+        const msg = noteMessages(note).find(m => m.id === editorDeleteRoundId);
+        editorDeletePreview.textContent = msg ? msg.text : '';
+        editorDeletePreview.hidden = false;
+      } else if (mode === 'delete' && note) {
+        editorDeletePreview.textContent = note.text;
+        editorDeletePreview.hidden = false;
+      } else {
+        editorDeletePreview.textContent = '';
+        editorDeletePreview.hidden = true;
+      }
+    }
+    if (editorConfirm) {
+      const confirming = confirmingRoundDelete || mode === 'delete';
+      editorConfirm.textContent = mode === 'readonly' ? t('ok')
+        : confirmingRoundDelete ? t('editorConfirmDeleteReply')
+        : mode === 'delete' ? t('editorConfirmDelete')
+        : editing ? t('send') : t('editorSave');
+      editorConfirm.classList.toggle('danger', confirming);
+      editorConfirm.classList.toggle('primary', !confirming);
+    }
+    if (editorTitle) {
+      editorTitle.textContent = mode === 'readonly' ? t('editorHistoryTitle')
+        : confirmingRoundDelete ? t('editorDeleteReplyTitle')
+        : mode === 'delete' ? t('editorDeleteTitle')
+        : editing ? t('editorEdit') : t('editorAdd');
+    }
+  }
+
+  function buildEditorThread(note) {
+    const threadEl = $('#editorThread');
+    if (!threadEl) return;
+    const msgs = noteMessages(note);
+    if (!msgs.length) { threadEl.hidden = true; threadEl.replaceChildren(); return; }
+    const interactive = isDrawerInteractive();
+    const nodes = msgs.map(msg => {
+      const isAgent = msg.author === 'agent';
+      const ver = messageVersion(note, msg);
+      const li = el('li', { class: 'editor-msg ' + (isAgent ? 'is-agent' : 'is-user'), dataset: { msgId: msg.id, version: ver || '' } });
+      const meta = el('div', { class: 'editor-msg-meta' });
+      meta.append(el('span', { class: 'note-msg-role', text: isAgent ? t('threadBadgeAgent') : t('threadBadgeUser') }));
+      if (ver) meta.append(el('span', { class: 'note-msg-ver', text: ver }));
+      if (msg.statusChange) meta.append(el('span', { class: 'note-msg-status sc-' + msg.statusChange, text: statusChangeLabel(msg.statusChange) }));
+      meta.append(el('span', { class: 'note-msg-time', text: messageDisplayTime(msg, note) }));
+      const editable = interactive && messageEditable(note, msg);
+      if (editable) {
+        if (editorEditingRoundId === msg.id) {
+          meta.append(el('span', { class: 'editor-msg-editing', text: t('editRoundTitle') }));
+        } else {
+          const pick = el('button', { type: 'button', class: 'msg-btn editor-msg-pick', text: t('edit'), title: t('editRoundTitle') });
+          pick.addEventListener('click', (e) => {
+            e.preventDefault();
+            if (!draft || draft.mode !== 'edit') return;
+            editorEditingRoundId = msg.id;
+            editorDeleteRoundId = null;
+            editorText.value = msg.text;
+            buildEditorThread(note);
+            syncEditorFields();
+            editorText.focus();
+            try { editorText.setSelectionRange(editorText.value.length, editorText.value.length); } catch { /* ignore */ }
+          });
+          meta.append(pick);
+        }
+      }
+      li.append(meta);
+      li.append(el('div', { class: 'editor-msg-text', text: msg.text }));
+      return li;
+    });
+    threadEl.replaceChildren(el('li', { class: 'editor-thread-title', text: t('editorHistoryTitle') + ' (' + msgs.length + ')' }), ...nodes);
+    threadEl.hidden = false;
   }
 
   function openEditor(note, mode, options = {}) {
     if (editorEl.open) return;
-    resetPreviewAll();
-    draft = { note, mode, adding: mode === 'edit' && !!options.addAnother ? options.addAnother : null };
     const deleting = mode === 'delete';
     const editing = mode === 'edit';
+    const readOnlyMode = mode === 'readonly';
+    const interactive = isDrawerInteractive();
+    // Historical notes are strictly view-only: an 'edit' request degrades to
+    // a read-only history preview, and an 'add'/'delete' request is refused.
+    if (!interactive && (editing || deleting) && !options.force) mode = 'readonly';
+    resetPreviewAll();
+    editorFocusRoundId = null;
+    editorEditingRoundId = null;
+    const effectiveEditing = mode === 'edit';
+    draft = { note, mode, adding: effectiveEditing && !!options.addAnother ? options.addAnother : null, at: nowIso() };
+    editorDeleteRoundId = null;
+    const latestId = latestVersionId();
     // "+ Add another note here": only while editing an existing note on a
     // captured element, so the add flow reuses that exact capture.
-    if (mode === 'edit' && options.addAnother && options.addAnother.anchor) editorAddAnotherBtn.hidden = false;
+    if (effectiveEditing && options.addAnother && options.addAnother.anchor) editorAddAnotherBtn.hidden = false;
     else editorAddAnotherBtn.hidden = true;
-    // Direct delete from the edit modal (one step from Shift+Click -> Delete).
-    if (editorDeleteBtn) editorDeleteBtn.hidden = !editing;
-    if (editorDeleteBtn) editorDeleteBtn.textContent = t('editorDeleteBtn');
-    editorTitle.textContent = deleting ? t('editorDeleteTitle') : mode === 'edit' ? t('editorEdit') : t('editorAdd');
+    if (editorAddAnotherBtn && !editorAddAnotherBtn.hidden) editorAddAnotherBtn.title = t('addAnotherTitle');
+    editorAddAnotherBtn.textContent = t('editorAddAnother');
+    if (editorDeleteBtn) { editorDeleteBtn.textContent = t('editorDeleteBtn'); editorDeleteBtn.dataset.deleteKind = 'note'; }
+    editorTitle.textContent = mode === 'readonly' ? t('editorHistoryTitle') : deleting ? t('editorDeleteTitle') : effectiveEditing ? t('editorEdit') : t('editorAdd');
     editorContext.textContent = describeNote(note);
-    editorText.placeholder = t('editorTextPlaceholder');
-    editorText.value = note.text || '';
-    editorStatusChoice = note.status || 'open';
-    resolutionSummary.value = note.resolution?.summary || '';
-    // version options for resolvedIn
+    editorText.placeholder = effectiveEditing ? t('replyPlaceholder') : t('editorTextPlaceholder');
+    editorText.setAttribute('aria-label', effectiveEditing ? t('editorResponseLabel') : t('editorTextLabel'));
+    editorText.value = '';
+    editorStatusChoice = effectiveEditing ? (note.status || 'open') : 'open';
+    resolutionSummary.value = effectiveEditing ? (note.resolution?.summary || '') : '';
     // Only available (non-hidden, non-missing) versions can be chosen.
-    resolvedInVersion.replaceChildren(makeOption(t('editorResolvedInNone'), ''), ...availableVersions().map(v => makeOption(versionTitle(v), v.id)));
     const available = availableVersions();
-    const fallbackVersion = available.length ? available[available.length - 1].id : (note.version || '');
+    resolvedInVersion.replaceChildren(makeOption(t('editorResolvedInNone'), ''), ...available.map(v => makeOption(versionTitle(v), v.id)));
+    const fallbackVersion = latestId || (available.length ? available[available.length - 1].id : (note.version || ''));
     resolvedInVersion.value = note.resolution?.resolvedInVersion || fallbackVersion;
-    syncEditorFields();
-    editorDeletePreview.hidden = !deleting;
-    editorDeletePreview.textContent = deleting ? note.text : '';
+    buildEditorThread(note);
     editorError.textContent = '';
-    editorConfirm.textContent = deleting ? t('editorConfirmDelete') : mode === 'edit' ? t('editorSaveEdit') : t('editorSave');
-    editorConfirm.classList.toggle('danger', deleting);
-    editorConfirm.classList.toggle('primary', !deleting);
+    syncEditorFields();
     editorEl.showModal();
-    (deleting ? editorCancel : editorText).focus();
+    (deleting || mode === 'readonly') ? editorCancel.focus() : editorText.focus();
     refreshCommands();
     scheduleConnectors();
   }
 
   function closeEditor() { if (editorEl.open) editorEl.close(); }
-  editorEl.addEventListener('close', () => { editorText.value = ''; editorDeletePreview.textContent = ''; editorAddAnotherBtn.hidden = true; if (editorDeleteBtn) editorDeleteBtn.hidden = true; draft = null; resetPreviewAll(); focusActiveFrame(); scheduleConnectors(); });
-  editorCancel.addEventListener('click', closeEditor);
+  editorEl.addEventListener('close', () => {
+    editorText.value = '';
+    editorDeletePreview.textContent = '';
+    editorAddAnotherBtn.hidden = true;
+    if (editorDeleteBtn) editorDeleteBtn.hidden = true;
+    draft = null;
+    editorFocusRoundId = null;
+    editorEditingRoundId = null;
+    editorDeleteRoundId = null;
+    const th = $('#editorThread');
+    if (th) { th.hidden = true; th.replaceChildren(); }
+    resetPreviewAll();
+    focusActiveFrame();
+    scheduleConnectors();
+  });
+  editorCancel.addEventListener('click', () => {
+    if (editorDeleteRoundId) {
+      // Cancel only backs out of the round-delete confirmation preview.
+      editorDeleteRoundId = null;
+      syncEditorFields();
+      editorText.focus();
+      return;
+    }
+    closeEditor();
+  });
   // "+ Add another note here" (shown when an existing note on an element is
   // opened via Shift+Click / Annotate Mode): switch straight to a new note on
   // the SAME captured element of the SAME pane, keeping that exact capture.
   editorAddAnotherBtn.addEventListener('click', () => {
     if (!draft || draft.mode !== 'edit' || !draft.adding) return;
+    if (!isDrawerInteractive()) { noteToastReadOnly(); return; }
     const { note, adding } = draft;
     // Build the fresh note BEFORE closing: the dialog's async `close` event
     // clears `draft`, so everything needed must be captured up front.
@@ -3676,12 +4379,13 @@
     const anchor = normalizeAnchor(captured.anchor || note.anchor || {});
     const state = sanitizeState(captured.state) || sanitizeState(note.state) || { page: '', section: '' };
     const scenario = typeof captured.scenario === 'string' && captured.scenario ? captured.scenario : (note.scenario || '');
+    const noteVersion = latestVersionId() || note.version;
     const fresh = {
       id: 'note-' + Date.now().toString(36) + '-' + Math.random().toString(36).slice(2, 7),
       status: 'open', createdAt: nowIso(), updatedAt: nowIso(),
-      version: note.version, scenario,
+      version: noteVersion, scenario,
       viewport: { preset: note.viewport?.preset || activeViewport().id, width: note.viewport ? note.viewport.width : null, height: note.viewport ? note.viewport.height : null },
-      scene: sceneOf({ version: note.version, scenario, state }),
+      scene: sceneOf({ version: noteVersion, scenario, state }),
       state, anchor: anchor || {}, text: '', resolution: null
     };
     draft = null;
@@ -3693,11 +4397,28 @@
       if (!editorEl.open) openEditor(fresh, 'add');
     });
   });
-  // Direct delete: leave edit mode and enter the delete confirmation
-  // (confirm mode opens once the dialog's async `close` handler has cleaned up).
+  // Direct delete (F1): deletes only the latest-version user round being edited
+  // (after an explicit confirm preview — never one-click), or the whole note
+  // when it qualifies (latest-version user-only note) via #editorConfirm.
+  // Never offered for historical / agent content, nor when deleting the round
+  // would leave a multi-round note empty.
   if (editorDeleteBtn) editorDeleteBtn.addEventListener('click', () => {
-    if (!draft || draft.mode !== 'edit') return;
+    if (!draft || draft.mode !== 'edit' || !isDrawerInteractive()) return;
     const note = draft.note;
+    if (editorDeleteRoundId) {
+      // Already in confirm preview: the button keeps confirming via submit.
+      return;
+    }
+    if (editorEditingRoundId) {
+      const roundId = editorEditingRoundId;
+      if (!canDeleteRound(note, roundId)) return;
+      editorDeleteRoundId = roundId;
+      editorError.textContent = '';
+      syncEditorFields();
+      editorConfirm.focus();
+      return;
+    }
+    if (!canDeleteWholeNote(note)) return;
     draft = null;
     closeEditor();
     editorEl.addEventListener('close', function reopenDelete() {
@@ -3715,7 +4436,15 @@
     event.preventDefault();
     if (!draft) return;
     const { note, mode } = draft;
+    if (mode === 'readonly') {
+      // Read-only history preview (historical pane); nothing is mutated.
+      closeEditor();
+      noteToastReadOnly();
+      return;
+    }
     if (mode === 'delete') {
+      if (!isDrawerInteractive()) { noteToastReadOnly(); return; }
+      if (!canDeleteWholeNote(note)) { noteToastReadOnly(); return; }
       feedback.notes = feedback.notes.filter(n => n.id !== note.id);
       if (selectedNote && selectedNote.id === note.id) selectedNote = null;
       saveLocalFeedback();
@@ -3725,38 +4454,84 @@
       notify(t('toastDeleted'));
       return;
     }
+    if (editorDeleteRoundId) {
+      // Confirm round-delete preview: delete only that round, keep other rounds.
+      const roundId = editorDeleteRoundId;
+      if (!canDeleteRound(note, roundId)) { editorDeleteRoundId = null; syncEditorFields(); return; }
+      editorDeleteRoundId = null;
+      draft = null;
+      deleteNoteMessage(note, roundId);
+      closeEditor();
+      afterNoteMutation(note, t('messageDeleted'));
+      return;
+    }
+    if (!isDrawerInteractive()) { noteToastReadOnly(); return; }
     const text = editorText.value.trim();
-    if (!text) { editorError.textContent = t('editorRequired'); editorText.focus(); return; }
-    if (text.length > NOTE_MAX) { editorError.textContent = t('editorRequired'); return; }
-    note.text = text;
-    if (mode === 'edit') note.status = editorStatusChoice;
-    else { note.status = 'open'; editorStatusChoice = 'open'; }
-    if (note.status === 'resolved' || note.status === 'deferred') {
-      const deferred = note.status === 'deferred';
-      const prevRes = note.resolution || {};
-      const nextResolvedIn = deferred ? null : (resolvedInVersion.value || null);
-      note.resolution = {
-        summary: resolutionSummary.value.trim().slice(0, RES_MAX),
-        resolvedInVersion: nextResolvedIn,
-        resolvedAt: nowIso(),
-        by: prevRes.by || 'user'
-      };
-      // Preserve a previously recorded resolvedState (e.g. element moved page)
-      // while the resolving version stays the same.
-      if (!deferred && prevRes.resolvedState && prevRes.resolvedInVersion === nextResolvedIn) {
-        const st = sanitizeState(prevRes.resolvedState);
-        if (st) note.resolution.resolvedState = st;
+    const editingRoundId = editorEditingRoundId;
+    if (mode === 'add') {
+      if (!text) { editorError.textContent = t('editorRequired'); editorText.focus(); return; }
+      if (text.length > NOTE_MAX) { editorError.textContent = t('editorRequired'); return; }
+      const now = nowIso();
+      const vId = latestVersionId() || note.version || null;
+      note.status = 'open';
+      note.version = vId || note.version;
+      note.author = 'user';
+      note.messages = [{ id: 'msg-1', author: 'user', version: vId, text, createdAt: note.createdAt || now, updatedAt: note.createdAt || now }];
+      note.text = text;
+      note.resolution = null;
+      note.updatedAt = now;
+      feedback.notes.unshift(note);
+      selectedNote = note;
+      saveLocalFeedback();
+      closeEditor();
+      renderAll();
+      $('#thread').scrollTop = 0;
+      $('#notes').scrollTop = 0;
+      flashNoteCard(note.id);
+      schedulePersist();
+      notify(t('toastSaved'));
+      focusActiveFrame();
+      return;
+    }
+    // mode === 'edit' (trigger-click on a note that carries rounds) ----
+    if (editingRoundId) {
+      // Editing a specific latest-version user round: only that round changes,
+      // no new round is appended.
+      if (!text) { editorError.textContent = t('messageEmpty'); editorText.focus(); return; }
+      if (text.length > NOTE_MAX) { editorError.textContent = t('messageEmpty'); return; }
+      const msg = noteMessages(note).find(m => m.id === editingRoundId);
+      if (!msg || !messageEditable(note, msg)) { editorError.textContent = t('historyReadOnlyHint'); return; }
+      if (msg.text !== text) {
+        msg.text = text;
+        msg.updatedAt = nowIso();
+        note.updatedAt = msg.updatedAt;
+      }
+      editorEditingRoundId = null;
+      // The picker can still move the status afterwards (adds a tagged round).
+      if (editorStatusChoice && editorStatusChoice !== note.status) {
+        const resSummary = (editorStatusChoice === 'resolved' || editorStatusChoice === 'deferred') ? resolutionSummary.value.trim() : '';
+        changeNoteStatus(note, editorStatusChoice, { summary: resSummary, resolvedIn: editorStatusChoice === 'resolved' ? (resolvedInVersion.value || null) : null });
+      } else {
+        syncNoteLegacyFields(note);
       }
     } else {
-      note.resolution = null;
+      // Reply: append a new user round in the latest version (history untouched).
+      if (!text) { editorError.textContent = t('messageEmpty'); editorText.focus(); return; }
+      if (text.length > NOTE_MAX) { editorError.textContent = t('editorRequired'); return; }
+      const appended = appendUserMessage(note, text);
+      if (!appended) { editorError.textContent = t('editorRequired'); return; }
+      // Optional status change in the same submit: appends its own tagged round.
+      if (editorStatusChoice && editorStatusChoice !== note.status) {
+        const resSummary = (editorStatusChoice === 'resolved' || editorStatusChoice === 'deferred') ? resolutionSummary.value.trim() : '';
+        changeNoteStatus(note, editorStatusChoice, { summary: resSummary, resolvedIn: editorStatusChoice === 'resolved' ? (resolvedInVersion.value || null) : null });
+      }
     }
     note.updatedAt = nowIso();
-    if (mode === 'add') feedback.notes.unshift(note);
+    syncNoteLegacyFields(note);
     selectedNote = note;
     saveLocalFeedback();
     closeEditor();
     renderAll();
-    if (mode === 'add') { $('#thread').scrollTop = 0; if (!drawerEl.hidden) { $('#notes').scrollTop = 0; flashNoteCard(note.id); } }
     schedulePersist();
     notify(t('toastSaved'));
     focusActiveFrame();
@@ -3797,10 +4572,14 @@
 
     // Versions
     const available = availableVersions();
+    const layoutKeywords = 'layout horizontal vertical side by side top bottom compare split 排列 左右 上下 双屏 对比 布局';
     if (prefsState.split) {
       add(t('groupVersions'), 'split.off', t('compareToggle'), () => exitSplit(), { kind: 'action' });
       add(t('groupVersions'), 'split.swap', t('swapTitle'), () => swapVersions(), { kind: 'action' });
       add(t('groupVersions'), 'split.sync', t('syncCompare'), () => toggleSyncCompare(), { kind: 'action', checked: prefsState.sync });
+      add(t('groupVersions'), 'split.layout.toggle', t('compareLayoutCommand'), () => toggleCompareLayout(), { kind: 'layout', checked: prefsState.compareLayout === 'vertical', keywords: layoutKeywords });
+      add(t('groupVersions'), 'split.layout.horizontal', t('compareLayoutHCommand'), () => setCompareLayout('horizontal'), { kind: 'layout', checked: prefsState.compareLayout !== 'vertical', keywords: layoutKeywords });
+      add(t('groupVersions'), 'split.layout.vertical', t('compareLayoutVCommand'), () => setCompareLayout('vertical'), { kind: 'layout', checked: prefsState.compareLayout === 'vertical', keywords: layoutKeywords });
     } else if (VERSIONS.length > 1) {
       add(t('groupVersions'), 'split.on', t('compareToggle'), () => enterSplit(), { kind: 'action' });
     }
@@ -3875,11 +4654,10 @@
       add(t('groupCapture'), 'capture.target.' + target, `${t('captureMenuLabel')} · ${captureTargetLabel(target)}`, () => setCaptureTarget(target), { kind: 'target', checked: simState.captureTarget === target, keywords: captureKeywords });
     }
 
-    // Notes
-    add(t('groupNotes'), 'notes.toggle', t('toggleNotes'), () => setDrawer(drawerEl.hidden), { kind: 'action', checked: !drawerEl.hidden });
+    // Notes (the panel is always visible; no toggle / open / close commands)
     for (const key of ['all', 'open', 'resolved', 'deferred']) {
       const labelKey = key === 'all' ? 'filterAll' : key === 'open' ? 'filterOpen' : key === 'resolved' ? 'filterResolved' : 'filterDeferred';
-      add(t('groupNotes'), 'filter.' + key, `${t('notesTitle')} · ${t(labelKey)}`, () => { setFilter(key); setDrawer(true); }, { kind: 'filter', checked: filter === key });
+      add(t('groupNotes'), 'filter.' + key, `${t('notesTitle')} · ${t(labelKey)}`, () => { setFilter(key); }, { kind: 'filter', checked: filter === key });
     }
     add(t('groupNotes'), 'notes.copy', t('copyMdAction'), () => copyMarkdown(), { kind: 'action' });
     add(t('groupNotes'), 'notes.exportMd', t('exportMdAction'), () => exportMarkdown(), { kind: 'action' });
@@ -4040,16 +4818,50 @@
     fillViewportSelect(); resizeAll(); refreshCommands();
     scheduleConnectors();
   }
-  function setAnnotateMode(on) {
+  function setAnnotateMode(on, { silent = false } = {}) {
+    // Historical versions are strictly read-only: annotate mode cannot turn on
+    // while no active visible pane is showing the latest version.
+    if (on && !anyPaneShowingLatest()) {
+      if (prefsState.annotateMode) {
+        prefsState.annotateMode = false;
+        prefsLoaded.annotateMode = false;
+        savePrefs();
+        annotateToggle.setAttribute('aria-pressed', 'false');
+        annotateToggle.classList.remove('active');
+        broadcastSettings();
+        refreshCommands();
+      }
+      if (!silent) noteToastReadOnly();
+      return;
+    }
     prefsState.annotateMode = !!on;
     prefsLoaded.annotateMode = prefsState.annotateMode;
     savePrefs();
     annotateToggle.setAttribute('aria-pressed', String(prefsState.annotateMode));
     annotateToggle.classList.toggle('active', prefsState.annotateMode);
     broadcastSettings();
-    notify(prefsState.annotateMode ? t('toastAnnotateOn') : t('toastAnnotateOff'));
+    syncAnnotateReadOnly();
+    if (!silent) notify(prefsState.annotateMode ? t('toastAnnotateOn') : t('toastAnnotateOff'));
     if (!prefsState.annotateMode) focusActiveFrame();
     refreshCommands();
+  }
+  // Annotate controls (toggle + trigger select) are lockable: data-readonly="true"
+  // when NO active visible pane shows the latest version; annotate mode is
+  // auto-disabled whenever the user leaves the latest version.
+  function syncAnnotateReadOnly() {
+    const readOnly = !anyPaneShowingLatest();
+    if (annotateCombo) {
+      annotateCombo.dataset.readonly = readOnly ? 'true' : 'false';
+      annotateCombo.classList.toggle('is-readonly', readOnly);
+    }
+    if (annotateToggle) {
+      annotateToggle.dataset.readonly = readOnly ? 'true' : 'false';
+      annotateToggle.setAttribute('aria-disabled', readOnly ? 'true' : 'false');
+    }
+    if (triggerSelect) triggerSelect.disabled = readOnly;
+    if (readOnly && prefsState.annotateMode) setAnnotateMode(false, { silent: true });
+    syncTriggerUI();
+    return readOnly;
   }
   function setMarkersVisible(on) {
     prefsState.showMarkers = !!on;
@@ -4083,7 +4895,11 @@
   function syncTriggerUI() {
     if (triggerSelect) triggerSelect.value = prefsState.trigger;
     annotateToggle.dataset.trigger = prefsState.trigger;
-    annotateToggle.title = `${t('annotateTitle')} · ${triggerLabel(prefsState.trigger)}`;
+    const readOnly = !anyPaneShowingLatest();
+    annotateToggle.title = readOnly
+      ? t('annotateReadOnlyTitle', { v: latestVersionLabel() })
+      : `${t('annotateTitle')} · ${triggerLabel(prefsState.trigger)}`;
+    if (annotateCombo) annotateCombo.title = annotateToggle.title;
   }
   function setPaletteEnabled(enabled) {
     prefsState.paletteEnabled = !!enabled; prefsLoaded.paletteEnabled = prefsState.paletteEnabled; savePrefs();
@@ -4130,6 +4946,77 @@
     resizeAll();
     scheduleConnectors();
   }
+  /* ---- AB compare layout: horizontal (左右) / vertical (上下) ---- */
+  function applyCompareLayoutAttrs() {
+    const vertical = prefsState.compareLayout === 'vertical';
+    panesEl.dataset.compareLayout = vertical ? 'vertical' : 'horizontal';
+    panesEl.classList.toggle('vertical', vertical);
+  }
+  function syncCompareLayoutUI() {
+    applyCompareLayoutAttrs();
+    const vertical = prefsState.compareLayout === 'vertical';
+    if (compareLayoutBtn) {
+      compareLayoutBtn.hidden = !prefsState.split;
+      const label = vertical ? t('compareLayoutVertical') : t('compareLayoutHorizontal');
+      const glyph = compareLayoutBtn.querySelector('.cmp-layout-glyph');
+      if (glyph) glyph.textContent = vertical ? '⬒' : '◫';
+      const text = compareLayoutBtn.querySelector('.cmp-layout-label');
+      if (text) text.textContent = label;
+      const tip = t('compareLayoutTitle');
+      compareLayoutBtn.title = tip;
+      compareLayoutBtn.setAttribute('aria-label', tip);
+      compareLayoutBtn.setAttribute('aria-pressed', String(vertical));
+      compareLayoutBtn.dataset.layout = vertical ? 'vertical' : 'horizontal';
+    }
+    if (swapBtn) {
+      swapBtn.textContent = vertical ? '⇅' : '⇄';
+      swapBtn.title = vertical ? t('swapTitleVertical') : t('swapTitle');
+      swapBtn.setAttribute('aria-label', vertical ? t('swapTitleVertical') : t('swapTitle'));
+    }
+  }
+  function setCompareLayout(layout, { notifyUser = true } = {}) {
+    const next = layout === 'vertical' ? 'vertical' : 'horizontal';
+    const changed = prefsState.compareLayout !== next;
+    prefsState.compareLayout = next;
+    prefsLoaded.compareLayout = next;
+    savePrefs();
+    syncCompareLayoutUI();
+    resizeAll();
+    scheduleConnectors();
+    refreshCommands();
+    if (notifyUser && changed) notify(t('toastCompareLayout', { layout: next === 'vertical' ? t('layoutVertical') : t('layoutHorizontal') }));
+    return changed;
+  }
+  function toggleCompareLayout() {
+    if (!prefsState.split) { notify(t('toastCompareLayoutOff')); return; }
+    setCompareLayout(prefsState.compareLayout === 'vertical' ? 'horizontal' : 'vertical');
+  }
+
+  /* ---- latest vs historical (read-only) version helpers ---- */
+  function paneIsLatest(pane) {
+    return !!pane && !!pane.version && isLatestVersion(pane.version);
+  }
+  // True when at least one ACTIVE visible pane displays the latest version.
+  function anyPaneShowingLatest() {
+    return paneOrder().some(side => paneIsLatest(PANES[side]));
+  }
+  function noteToastReadOnly() {
+    notify(t('toastHistoryReadOnly', { v: latestVersionLabel() }));
+  }
+  function paneSettingsPayload(pane) {
+    const readOnly = !paneIsLatest(pane);
+    return {
+      type: 'settings',
+      settings: {
+        annotateMode: readOnly ? false : prefsState.annotateMode,
+        trigger: prefsState.trigger,
+        paletteEnabled: prefsState.paletteEnabled,
+        paletteShortcut: prefsState.shortcut,
+        readOnly
+      }
+    };
+  }
+
   function enterSplit() {
     const avail = availableVersions();
     if (avail.length < 2 || prefsState.split) return;
@@ -4579,13 +5466,15 @@
     // Version / scenario / page / manage / sync controls are created per pane
     // inside makePane() and wired there (PANE_CTRL). Only topbar-level controls
     // are wired here.
-    annotateToggle.addEventListener('click', () => setAnnotateMode(!prefsState.annotateMode));
+    annotateToggle.addEventListener('click', () => {
+      if (!anyPaneShowingLatest()) { noteToastReadOnly(); return; }
+      setAnnotateMode(!prefsState.annotateMode);
+    });
     if (triggerSelect) triggerSelect.addEventListener('change', () => setTrigger(triggerSelect.value));
     if (markersToggle) markersToggle.addEventListener('click', () => setMarkersVisible(!prefsState.showMarkers));
     if (editorAddAnotherBtn) editorAddAnotherBtn.title = t('addAnotherTitle');
     paletteBtn.addEventListener('click', () => openPalette());
-    notesToggle.addEventListener('click', () => setDrawer(drawerEl.hidden));
-    $('#closeDrawer').addEventListener('click', () => { setDrawer(false); notesToggle.focus(); });
+    if (compareLayoutBtn) compareLayoutBtn.addEventListener('click', toggleCompareLayout);
     $('#retry').addEventListener('click', () => detect());
     $('#syncBtn').addEventListener('click', () => onSyncClick());
     $('#refreshBtn').addEventListener('click', () => { refreshFromDisk(false); });
@@ -4690,14 +5579,18 @@
       const s = seg.dataset.status;
       seg.textContent = s === 'resolved' ? t('statusResolved') : s === 'deferred' ? t('statusDeferred') : t('statusOpen');
     }
+    const drawerHeading = drawerEl.querySelector('.drawer-head h2');
+    if (drawerHeading) drawerHeading.textContent = t('notesTitle');
+    drawerEl.setAttribute('aria-label', t('notesPanelTitle'));
+    if (notesCount) notesCount.title = `${t('notesTitle')} · ${t('filterOpen')}`;
     renderVersionControls();
     renderRouteControls();
     renderPaneHeads();
     fillViewportSelect();
-    $('#notesToggle').title = t('notesToggleTitle');
     annotateToggle.setAttribute('aria-pressed', String(!!prefsState.annotateMode));
     annotateToggle.classList.toggle('active', !!prefsState.annotateMode);
-    syncTriggerUI();
+    syncCompareLayoutUI();
+    syncAnnotateReadOnly();
     syncMarkersToggle();
     updatePaletteHint();
     renderNotes();
@@ -4714,7 +5607,9 @@
     renderRouteControls();
     renderPaneHeads();
     renderCounts();
-    if (!drawerEl.hidden) renderNotes();
+    renderNotes();
+    syncCompareLayoutUI();
+    syncAnnotateReadOnly();
     syncMarkersAll();
     refreshCommands();
     updateSyncUI();
@@ -4827,13 +5722,16 @@
     wireTopbar();
     ensurePaneDom();
     wireSimulator();
-    if (prefsState.notesOpen) setDrawer(true);
+    // v1.2.0: the Notes panel is always visible from the first paint.
+    prefsState.notesOpen = true;
+    drawerEl.hidden = false;
     onlyCurrentInput.checked = prefsState.onlyCurrent;
     onlyVisibleInput.checked = prefsState.onlyVisible;
     localeHooks.apply = applyLocale;
     localeHooks.rerender = renderAll;
     localeBooted = true;
     applyLocale();
+    syncCompareLayoutUI();
     renderAll();
 
     if (prefsState.split && VERSIONS.length > 1 && defaultLeft && defaultRight) {

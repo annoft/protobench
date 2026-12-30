@@ -157,9 +157,22 @@
     annotateMode: false,
     trigger: 'Shift',        // 'Shift' | 'Alt' | 'Control' | 'none'
     paletteEnabled: true,
-    paletteShortcut: { mod: true, ctrl: false, alt: false, shift: true, meta: false, key: 'k' }
+    paletteShortcut: { mod: true, ctrl: false, alt: false, shift: true, meta: false, key: 'k' },
+    readOnly: false          // historical (non-latest) panes: view-only, never annotate/edit
   };
   let settings = { ...DEFAULTS };
+  // Historical pane: read-only canvas. No annotate preview, no capture dialogs.
+  const isReadOnly = () => settings.readOnly === true;
+  // Reflect the read-only gate on the root element (inspection / e2e hook):
+  // historical panes report data-pb-readonly="true".
+  function syncReadOnlyAttr() {
+    try {
+      const root = document.documentElement;
+      if (!root) return;
+      if (isReadOnly()) root.setAttribute('data-pb-readonly', 'true');
+      else root.removeAttribute('data-pb-readonly');
+    } catch { /* detached */ }
+  }
 
   const modifierKey = name => (name === 'Shift' ? 'shiftKey' : name === 'Alt' ? 'altKey' : name === 'Control' ? 'ctrlKey' : null);
   const specModifierKey = spec => (spec === 'Shift' ? 'shiftKey' : spec === 'Alt' ? 'altKey' : spec === 'Control' ? 'ctrlKey' : null);
@@ -399,7 +412,7 @@
     return flat.length > limit ? flat.slice(0, limit - 1).trimEnd() + '…' : flat;
   };
 
-  const annotateActive = () => settings.annotateMode || (settings.trigger !== 'none' && heldModifiers.has(settings.trigger));
+  const annotateActive = () => !isReadOnly() && (settings.annotateMode || (settings.trigger !== 'none' && heldModifiers.has(settings.trigger)));
 
   function resetPreviewStyle() {
     preview.style.background = '#45d6f514';
@@ -472,7 +485,8 @@
     const annotated = group.length > 0;
     const hint = document.createElement('div');
     hint.style.cssText = 'margin-top:5px;font-size:10px;color:#8794a8;display:flex;align-items:center;gap:4px';
-    hint.textContent = '↳ ' + (annotated ? strings.hintClickEdit : strings.hintClickAdd);
+    const readOnly = isReadOnly() || !!lead.readOnlyHint;
+    hint.textContent = '↳ ' + (readOnly ? (lead.readOnlyHint || strings.hintClickEdit) : (annotated ? strings.hintClickEdit : strings.hintClickAdd));
     node.append(hint);
     node.style.display = 'block';
     const width = node.offsetWidth;
@@ -968,12 +982,17 @@
     }
     markerState.visible = msg.visible !== false;
     markerState.items = items;
+    // Historical (non-latest) pane: read-only pins (view/tooltip only).
+    if (msg.readOnly === true) settings.readOnly = true;
+    else if (msg.readOnly === false) settings.readOnly = false;
+    syncReadOnlyAttr();
     const strings = msg.strings && typeof msg.strings === 'object' ? msg.strings : {};
     markerState.strings = {
       hintClickEdit: typeof strings.hintClickEdit === 'string' ? strings.hintClickEdit : '',
       hintClickAdd: typeof strings.hintClickAdd === 'string' ? strings.hintClickAdd : '',
       moreFmt: typeof strings.moreFmt === 'string' ? strings.moreFmt : '',
-      resolvedInFmt: typeof strings.resolvedInFmt === 'string' ? strings.resolvedInFmt : ''
+      resolvedInFmt: typeof strings.resolvedInFmt === 'string' ? strings.resolvedInFmt : '',
+      readOnlyHint: typeof strings.readOnlyHint === 'string' ? strings.readOnlyHint : ''
     };
     if (markerRaf) { cancelAnimationFrame(markerRaf); markerRaf = 0; }
     drawMarkers();
@@ -1055,7 +1074,10 @@
   const PENDING_LIFETIME = 3000;
   function shouldIntercept(event) {
     if (event.button !== 0) return false;
-    if (settings.annotateMode) return true;
+    // Historical (non-latest) panes are strictly read-only: let demo clicks
+    // through, and let a trigger-click on an existing pin still reach the shell
+    // (which focuses the card view-only + shows the read-only toast).
+    if (settings.annotateMode && !isReadOnly()) return true;
     if (settings.trigger === 'none') return false;
     const key = modifierKey(settings.trigger);
     return !!key && !!event[key];
@@ -1092,8 +1114,12 @@
           // markersFor() sorts by status priority (open > deferred > resolved),
           // then most-recently updated, so group[0] is the primary note.
           const primary = group[0].item;
+          // Historical pane: the shell turns openEditor:true into a view-only
+          // focus + read-only toast (never the Edit dialog).
           send('selectMarker', { noteId: primary.id, noteIds: group.map(m => m.item.id), openEditor: true, captureData: data });
         } else {
+          // Unannotated element: on a historical pane the shell refuses the
+          // Add dialog and shows the read-only toast instead.
           send('annotate', data);
         }
       }
@@ -1246,9 +1272,12 @@
             annotateMode: !!msg.settings.annotateMode,
             trigger: ['Shift', 'Alt', 'Control', 'none'].includes(msg.settings.trigger) ? msg.settings.trigger : DEFAULTS.trigger,
             paletteEnabled: msg.settings.paletteEnabled !== false,
-            paletteShortcut: msg.settings.paletteShortcut && typeof msg.settings.paletteShortcut === 'object' ? msg.settings.paletteShortcut : DEFAULTS.paletteShortcut
+            paletteShortcut: msg.settings.paletteShortcut && typeof msg.settings.paletteShortcut === 'object' ? msg.settings.paletteShortcut : DEFAULTS.paletteShortcut,
+            readOnly: msg.settings.readOnly === true
           };
-          if (settings.annotateMode || (settings.trigger !== 'none' && heldModifiers.has(settings.trigger))) drawPreview();
+          syncReadOnlyAttr();
+          // Historical panes are strictly read-only: never show annotate preview.
+          if (!settings.readOnly && (settings.annotateMode || (settings.trigger !== 'none' && heldModifiers.has(settings.trigger)))) drawPreview();
           else resetPreview();
         }
         break;

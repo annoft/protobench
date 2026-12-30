@@ -53,7 +53,7 @@ from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 from pathlib import Path
 from typing import Any, Dict, List, Optional, Sequence, Tuple
 
-__version__ = "1.1.1"
+__version__ = "1.2.0"
 
 # ---------------------------------------------------------------------------
 # Shared contracts
@@ -83,6 +83,9 @@ DEFAULT_PORT = 18474
 FEEDBACK_FILE_NAME = "feedback.json"
 SCHEMA_VERSION = 2
 STATUSES = ("open", "resolved", "deferred")
+AUTHORS = ("user", "agent")
+MAX_NOTE_TEXT = 4000
+MAX_MESSAGES = 200
 ID_RE = re.compile(r"^[A-Za-z0-9_.:-]{1,200}$")
 VERSION_ID_RE = re.compile(r"^v[1-9][0-9]*$")
 # BCP-47-ish locale tag accepted by ``init --locale`` (e.g. zh-CN, en, ja, zh-TW,
@@ -962,24 +965,109 @@ def _clean_plain(value: Any, depth: int = 0) -> Any:
     return None
 
 
+def _normalize_message(raw: Any, ordinal: int, fallback_created: str) -> Optional[Dict[str, Any]]:
+    """Normalize one chat-style round message. Returns None when unusable."""
+    if not isinstance(raw, dict):
+        return None
+    raw_id = raw.get("id")
+    if not isinstance(raw_id, str) or not ID_RE.match(raw_id):
+        raw_id = f"msg-{ordinal}"
+    text = _clean_str(raw.get("text")).strip()[:MAX_NOTE_TEXT]
+    if not text:
+        return None
+    author = raw.get("author") if raw.get("author") in AUTHORS else "user"
+    version_raw = raw.get("version")
+    version = version_raw.strip()[:80] if isinstance(version_raw, str) and version_raw.strip() else None
+    created = _clean_str(raw.get("createdAt"))[:80] or fallback_created
+    updated = _clean_str(raw.get("updatedAt"))[:80] or created
+    out: Dict[str, Any] = {
+        "id": str(raw_id),
+        "author": author,
+        "version": version,
+        "text": text,
+        "createdAt": created,
+        "updatedAt": updated,
+    }
+    status_change = raw.get("statusChange")
+    if status_change in STATUSES:
+        out["statusChange"] = status_change
+    return out
+
+
+def _normalize_messages(raw: Any, fallback_created: str = "") -> List[Dict[str, Any]]:
+    """Normalize a note's ``messages`` list (bounded to MAX_MESSAGES, unique ids)."""
+    if not isinstance(raw, list):
+        return []
+    base = _clean_str(fallback_created)[:80] or _utc_now_ms()
+    out: List[Dict[str, Any]] = []
+    seen = set()
+    for index, item in enumerate(raw[:MAX_MESSAGES]):
+        msg = _normalize_message(item, index + 1, base)
+        if msg is None:
+            continue
+        if msg["id"] in seen:
+            msg["id"] = f"msg-{index + 1}-{msg['id']}"[:200]
+        while msg["id"] in seen:
+            msg["id"] += "x"
+        seen.add(msg["id"])
+        out.append(msg)
+    return out
+
+
+def _next_message_id(note: Dict[str, Any]) -> str:
+    """Next free ``msg-N`` id for a note's message list."""
+    existing = {
+        str(m.get("id"))
+        for m in (note.get("messages") or [])
+        if isinstance(m, dict) and m.get("id")
+    }
+    n = len(existing) + 1
+    while f"msg-{n}" in existing:
+        n += 1
+    return f"msg-{n}"
+
+
+def _append_message(note: Dict[str, Any], author: str, version: Optional[str], text: str, now: str, status_change: Optional[str] = None) -> Dict[str, Any]:
+    """Append a new independent round message (never overwrites earlier rounds)."""
+    note["messages"] = _normalize_messages(note.get("messages"), note.get("createdAt") or now)
+    msg: Dict[str, Any] = {
+        "id": _next_message_id(note),
+        "author": author if author in AUTHORS else "user",
+        "version": version if isinstance(version, str) and version else None,
+        "text": text.strip()[:MAX_NOTE_TEXT],
+        "createdAt": now,
+        "updatedAt": now,
+    }
+    if status_change in STATUSES:
+        msg["statusChange"] = status_change
+    note["messages"].append(msg)
+    note["text"] = note["messages"][0]["text"]
+    return msg
+
+
 def _normalize_note(entry: Any, ordinal: int) -> Optional[Dict[str, Any]]:
     """Normalize one note. Accepts the shell v2 shape and legacy aliases.
 
     Shell v2 shape (contract.md):
       id, status, createdAt, updatedAt, version, scenario, viewport, scene,
       state, anchor { noteId, noteLabel, tag, role, textSnippet, path, x, y,
-      scroll, rect, viewport, styles, stateAnchors }, text, resolution
+      scroll, rect, viewport, styles, stateAnchors }, text, resolution,
+      author, messages [{ id, author, version, text, createdAt, updatedAt,
+      statusChange? }]
 
     Legacy aliases accepted: comment->text, target.pbId->anchor.noteId,
     visual->anchor (rect/styles/stateAnchors/viewport/scroll), page/section.
+    Notes without ``messages`` (schemaVersion 2 written before v1.2.0) are
+    auto-migrated: ``msg-1`` from the original note text/author/version and,
+    when a resolution summary exists, ``msg-2`` from the resolution record.
     """
     if not isinstance(entry, dict):
         return None
     raw_id = entry.get("id")
     if not isinstance(raw_id, str) or not ID_RE.match(raw_id):
         raw_id = f"note-{ordinal:04d}"
-    created = _clean_str(entry.get("createdAt")) or _utc_now_ms()
-    updated = _clean_str(entry.get("updatedAt")) or created
+    created = _clean_str(entry.get("createdAt"))[:80] or _utc_now_ms()
+    updated = _clean_str(entry.get("updatedAt"))[:80] or created
 
     # ---- anchor: shell shape + legacy target/visual shape ----
     anchor_raw = entry.get("anchor") if isinstance(entry.get("anchor"), dict) else {}
@@ -1017,6 +1105,7 @@ def _normalize_note(entry: Any, ordinal: int) -> Optional[Dict[str, Any]]:
     text = entry.get("text")
     if text is None:
         text = entry.get("comment")
+    text = _clean_str(text)[:MAX_NOTE_TEXT]
     resolution = entry.get("resolution") if isinstance(entry.get("resolution"), dict) else None
     if resolution is not None:
         resolved_state: Optional[Dict[str, Any]] = None
@@ -1044,18 +1133,66 @@ def _normalize_note(entry: Any, ordinal: int) -> Optional[Dict[str, Any]]:
     if status not in STATUSES:
         status = "open"
 
+    # ---- multi-round chat messages (v1.2.0) ----
+    raw_author = entry.get("author")
+    text_value = text[:MAX_NOTE_TEXT]
+    version_value = _clean_str(entry.get("version"))
+    messages = _normalize_messages(entry.get("messages"), created)
+    if not messages:
+        # Backward-compatible auto-migration of legacy schemaVersion 2 notes.
+        author = raw_author if raw_author in AUTHORS else "user"
+        first: Dict[str, Any] = {
+            "id": "msg-1",
+            "author": author,
+            "version": version_value or None,
+            "text": text_value,
+            "createdAt": created,
+            "updatedAt": created,
+        }
+        messages.append(first)
+        if resolution is not None and _clean_str(resolution.get("summary")).strip():
+            res_at = _clean_str(resolution.get("resolvedAt")) or updated
+            second: Dict[str, Any] = {
+                "id": "msg-2",
+                "author": resolution.get("by") if resolution.get("by") in AUTHORS else "agent",
+                "version": (
+                    resolution.get("resolvedInVersion")
+                    if isinstance(resolution.get("resolvedInVersion"), str)
+                    and resolution.get("resolvedInVersion")
+                    else None
+                )
+                or version_value
+                or None,
+                "text": _clean_str(resolution.get("summary")).strip()[:MAX_NOTE_TEXT],
+                "createdAt": res_at,
+                "updatedAt": res_at,
+            }
+            if status in ("resolved", "deferred"):
+                second["statusChange"] = status
+            messages.append(second)
+    # note.author defaults from messages[0].author (else "user").
+    author_out = (
+        raw_author
+        if raw_author in AUTHORS
+        else (messages[0]["author"] if messages else "user")
+    )
+    # note.text stays synced with messages[0].text for legacy readers/tooltips.
+    text_out = messages[0]["text"] if messages else text_value
+
     return {
         "id": str(raw_id),
         "status": status,
         "createdAt": created,
         "updatedAt": updated,
-        "version": _clean_str(entry.get("version")),
+        "version": version_value,
         "scenario": _clean_str(entry.get("scenario")),
         "viewport": viewport if isinstance(viewport, dict) else {},
         "scene": _clean_str(entry.get("scene")),
         "state": state if isinstance(state, dict) else {},
         "anchor": anchor if isinstance(anchor, dict) else {},
-        "text": _clean_str(text),
+        "text": text_out,
+        "author": author_out,
+        "messages": messages,
         "resolution": resolution,
     }
 
@@ -1166,7 +1303,7 @@ class WorkbenchHTTPServer(ThreadingHTTPServer):
     """Local HTTP workbench server (identical semantics to assets/shell/serve.py).
 
     Endpoints:
-        GET  /api/health    -> {"ok": true, "tool": "protobench", "version": "1.1.1"}
+        GET  /api/health    -> {"ok": true, "tool": "protobench", "version": "1.2.0"}
         GET  /api/feedback  -> {"mode": "server", "file": "feedback.json",
                                 "mtimeMs": int, "data": <v2 feedback>}
         POST /api/feedback  -> {"ok": true, "count": int, "mtimeMs": int, "updatedAt": iso}
@@ -2192,6 +2329,25 @@ def _note_text_oneline(note: Dict[str, Any]) -> str:
     return str(note.get("text") or "").strip().replace("\r", " ").replace("\n", " ")
 
 
+def _note_messages(note: Dict[str, Any]) -> List[Dict[str, Any]]:
+    """Normalized chat-style round messages for a note (auto-migrates legacy)."""
+    msgs = note.get("messages")
+    if isinstance(msgs, list) and msgs:
+        return [m for m in msgs if isinstance(m, dict)]
+    migrated = _normalize_note(note, 1)
+    return list(migrated.get("messages") or []) if migrated else []
+
+
+def _message_headline(msg: Dict[str, Any]) -> str:
+    """Compact one-line label for a round message: ``author · version · statusChange``."""
+    bits: List[str] = [str(msg.get("author") or "user")]
+    if msg.get("version"):
+        bits.append(str(msg["version"]))
+    if msg.get("statusChange"):
+        bits.append(f"-> {msg['statusChange']}")
+    return " · ".join(bits)
+
+
 def cmd_notes(args: argparse.Namespace) -> int:
     target = Path(args.dir).expanduser().resolve()
     if not target.is_dir():
@@ -2231,6 +2387,12 @@ def cmd_notes(args: argparse.Namespace) -> int:
         text = _note_text_oneline(n)
         if text:
             print(f"  note   : {text}")
+        messages = _note_messages(n)
+        if messages:
+            print(f"  memory : {len(messages)} message(s)")
+            for msg in messages:
+                body = str(msg.get("text") or "").strip().replace("\r", " ").replace("\n", " ")
+                print(f"    - [{_message_headline(msg)}] {body}")
         res = n.get("resolution")
         if isinstance(res, dict) and res:
             summary = res.get("summary") or "(no summary)"
@@ -2297,6 +2459,13 @@ def cmd_resolve(args: argparse.Namespace) -> int:
     now = _utc_now_ms()
     match["status"] = status
     match["updatedAt"] = now
+    # Normalize legacy notes before appending so the existing round history is
+    # preserved and the new summary lands as an independent message (never
+    # overwriting earlier rounds).
+    match["messages"] = _note_messages(match)
+    resolved_version = args.in_version if args.in_version else None
+    if not resolved_version and status in ("resolved", "deferred"):
+        resolved_version = _default_version_id(cfg)
     existing_resolution = match.get("resolution") if isinstance(match.get("resolution"), dict) else {}
     if status in ("resolved", "deferred"):
         new_resolution: Dict[str, Any] = {
@@ -2321,6 +2490,15 @@ def cmd_resolve(args: argparse.Namespace) -> int:
             }
         else:
             match["resolution"] = None
+    if summary is not None and str(summary).strip():
+        _append_message(
+            match,
+            args.by or "agent",
+            resolved_version,
+            str(summary).strip(),
+            now,
+            status_change=status,
+        )
     save_feedback(target, data)
     print(f"{match['id']}: status -> {status}")
     res = match.get("resolution")
@@ -2332,6 +2510,250 @@ def cmd_resolve(args: argparse.Namespace) -> int:
             if state.get("section"):
                 route += f"/{state['section']}"
             print(f"  resolvedRoute: {route}")
+    print(f"  messages: {len(match.get('messages') or [])}")
+    print(f"  saved: {feedback_path(target)}")
+    return 0
+
+
+def _parse_resolved_route(raw: Optional[str]) -> Dict[str, str]:
+    """Parse ``page`` or ``page/section`` into ``{page[, section]}``."""
+    route = (raw or "").strip()
+    if route.endswith("/"):
+        route = route[:-1]
+    page, sep, section = route.partition("/")
+    page = page.strip()
+    section = section.strip() if sep else ""
+    if not page or (sep and not section) or "/" in section:
+        raise SystemExit(
+            f"error: invalid --resolved-route '{raw}'. Use <page> or <page>/<section>."
+        )
+    out: Dict[str, str] = {"page": page}
+    if section:
+        out["section"] = section
+    return out
+
+
+def _load_workbench_state(target: Path) -> Tuple[Dict[str, Any], Dict[str, Any]]:
+    """Load config (best-effort) + normalized feedback for a CLI mutation."""
+    cfg: Dict[str, Any] = {}
+    try:
+        cfg = load_config(target)
+    except Exception:
+        cfg = {}
+    project_id = _project_id(cfg, target)
+    return cfg, load_feedback(target, project_id)
+
+
+def _require_note(data: Dict[str, Any], note_id: str, target: Path) -> Dict[str, Any]:
+    for n in data.get("notes") or []:
+        if n.get("id") == note_id:
+            return n
+    raise SystemExit(f"error: note id '{note_id}' not found in {feedback_path(target)}")
+
+
+def cmd_reply(args: argparse.Namespace) -> int:
+    """Append an independent round message to an existing note."""
+    target = Path(args.dir).expanduser().resolve()
+    if not target.is_dir():
+        raise SystemExit(f"error: '{target}' is not a directory")
+    raw_text = args.text if isinstance(getattr(args, "text", None), str) else ""
+    text = raw_text.strip()
+    if not text:
+        raise SystemExit("error: --text is required (non-empty).")
+    status = getattr(args, "status", None)
+    resolved_route = getattr(args, "resolved_route", None)
+    if resolved_route is not None and status != "resolved":
+        raise SystemExit("error: --resolved-route is only valid with --status resolved.")
+    parsed_route: Optional[Dict[str, str]] = None
+    if resolved_route is not None:
+        parsed_route = _parse_resolved_route(resolved_route)
+
+    cfg, data = _load_workbench_state(target)
+    match = _require_note(data, args.note_id, target)
+    now = _utc_now_ms()
+    by = args.by if args.by in AUTHORS else "agent"
+    version = (args.version or "").strip() or _default_version_id(cfg) or match.get("version") or None
+    configured = [v["id"] for v in _version_entries(cfg)]
+    if args.version and configured and args.version.strip() not in configured:
+        raise SystemExit(
+            f"error: --version '{args.version}' not found in protobench.config.js "
+            f"(available: {', '.join(configured)})"
+        )
+    match["messages"] = _note_messages(match)
+    _append_message(match, by, version, text, now, status_change=status)
+    match["updatedAt"] = now
+    if status:
+        match["status"] = status
+        if status in ("resolved", "deferred"):
+            existing_resolution = (
+                match.get("resolution") if isinstance(match.get("resolution"), dict) else {}
+            )
+            new_resolution: Dict[str, Any] = {
+                "summary": text,
+                "resolvedInVersion": version if status == "resolved" else (
+                    (args.version or "").strip() or None
+                ),
+                "resolvedAt": now,
+                "by": by,
+            }
+            if parsed_route is not None:
+                new_resolution["resolvedState"] = parsed_route
+            elif status == "resolved" and isinstance(existing_resolution.get("resolvedState"), dict):
+                new_resolution["resolvedState"] = existing_resolution["resolvedState"]
+            match["resolution"] = new_resolution
+        else:  # open: history stays in messages, resolution cleared
+            match["resolution"] = None
+    save_feedback(target, data)
+    msg = match["messages"][-1]
+    print(f"{match['id']}: reply appended ({msg['id']} by {msg['author']}"
+          + (f" in {msg['version']}" if msg.get("version") else "")
+          + (f", status -> {status}" if status else "") + ")")
+    print(f"  messages: {len(match['messages'])}")
+    res = match.get("resolution")
+    if isinstance(res, dict) and res:
+        print(f"  resolution: {res.get('summary')}  (inVersion={res.get('resolvedInVersion')}, by={res.get('by')})")
+        state = res.get("resolvedState")
+        if isinstance(state, dict) and state.get("page"):
+            route = str(state.get("page"))
+            if state.get("section"):
+                route += f"/{state['section']}"
+            print(f"  resolvedRoute: {route}")
+    print(f"  saved: {feedback_path(target)}")
+    return 0
+
+
+def _catalog_scene(cfg: Dict[str, Any], page: Optional[str], section: Optional[str]) -> str:
+    """Resolve a human-readable ``scene`` label from the config catalog."""
+    pages = _catalog_items(cfg)
+    if page:
+        page_label = page
+        for p in pages:
+            if str(p.get("id")) != page:
+                continue
+            page_label = str(p.get("label") or page)
+            if section:
+                for sec in p.get("sections") or []:
+                    if str(sec.get("id")) == section:
+                        label = str(sec.get("label") or section)
+                        # Catalog section labels are already scene-shaped
+                        # ("Home · Cards"); only fall back when they are bare.
+                        return label if label not in (section, page) else f"{page} / {section}"
+            return page_label if not section else f"{page} / {section}"
+        if section:
+            return f"{page} / {section}"
+        return page
+    if section:
+        return section
+    return ""
+
+
+def _next_note_id(data: Dict[str, Any]) -> str:
+    existing = {str(n.get("id")) for n in (data.get("notes") or []) if isinstance(n, dict)}
+    highest = 0
+    for nid in existing:
+        m = re.match(r"^note-(\d+)$", nid)
+        if m:
+            highest = max(highest, int(m.group(1)))
+    n = max(highest, len(existing)) + 1
+    while f"note-{n:03d}" in existing:
+        n += 1
+    return f"note-{n:03d}"
+
+
+def cmd_add_note(args: argparse.Namespace) -> int:
+    """Create a new review note (proactive agent feedback / confirmation request)."""
+    target = Path(args.dir).expanduser().resolve()
+    if not target.is_dir():
+        raise SystemExit(f"error: '{target}' is not a directory")
+    raw_text = args.text if isinstance(getattr(args, "text", None), str) else ""
+    text = raw_text.strip()
+    if not text:
+        raise SystemExit("error: --text is required (non-empty).")
+    cfg, data = _load_workbench_state(target)
+    by = args.by if args.by in AUTHORS else "agent"
+    status = args.status if args.status in STATUSES else "open"
+    configured = [v["id"] for v in _version_entries(cfg)]
+    version = (args.version or "").strip() or _default_version_id(cfg)
+    if not version:
+        raise SystemExit("error: --version is required when protobench.config.js has no versions.")
+    if configured and version not in configured:
+        raise SystemExit(
+            f"error: --version '{version}' not found in protobench.config.js "
+            f"(available: {', '.join(configured)})"
+        )
+    scenario = (args.scenario or "").strip() or None
+    if not scenario:
+        default_sc = cfg.get("defaultScenario")
+        scenario = default_sc if isinstance(default_sc, str) and default_sc.strip() else "normal"
+    page = (args.page or "").strip() or None
+    section = (args.section or "").strip() or None
+    if section and not page:
+        raise SystemExit("error: --section requires --page.")
+    if page and "/" in page and not section:
+        page, _, section = page.partition("/")
+        page, section = page.strip() or None, section.strip() or None
+    target_id = (args.target or "").strip() or None
+    label = (args.label or "").strip() or None
+
+    state: Dict[str, Any] = {}
+    if page:
+        state["page"] = page
+        if section:
+            state["section"] = section
+        state["scenario"] = scenario
+    anchor: Dict[str, Any] = {}
+    if target_id:
+        anchor["noteId"] = target_id
+    if label or target_id:
+        anchor["noteLabel"] = label or target_id
+    scene = _catalog_scene(cfg, page, section)
+
+    now = _utc_now_ms()
+    note_id = _next_note_id(data)
+    message: Dict[str, Any] = {
+        "id": "msg-1",
+        "author": by,
+        "version": version,
+        "text": text[:MAX_NOTE_TEXT],
+        "createdAt": now,
+        "updatedAt": now,
+    }
+    if status != "open":
+        message["statusChange"] = status
+    resolution: Optional[Dict[str, Any]] = None
+    if status in ("resolved", "deferred"):
+        resolution = {
+            "summary": text[:MAX_NOTE_TEXT],
+            "resolvedInVersion": version if status == "resolved" else None,
+            "resolvedAt": now,
+            "by": by,
+        }
+    note: Dict[str, Any] = {
+        "id": note_id,
+        "status": status,
+        "createdAt": now,
+        "updatedAt": now,
+        "version": version,
+        "scenario": scenario if page else "",
+        "viewport": {},
+        "scene": scene,
+        "state": state,
+        "anchor": anchor,
+        "text": text[:MAX_NOTE_TEXT],
+        "author": by,
+        "messages": [message],
+        "resolution": resolution,
+    }
+    data["notes"] = list(data.get("notes") or []) + [note]
+    saved = save_feedback(target, data)
+    created = next((n for n in saved["notes"] if n["id"] == note_id), note)
+    print(f"created {created['id']} ({created['status']}, by {created['author']}, {created['version']})")
+    if scene:
+        print(f"  scene  : {scene}")
+    if anchor:
+        target_bits = [anchor.get("noteId") or "", anchor.get("noteLabel") or ""]
+        print(f"  target : {' — '.join(b for b in target_bits if b)}")
+    print(f"  note   : {created['text']}")
     print(f"  saved: {feedback_path(target)}")
     return 0
 
@@ -2521,6 +2943,22 @@ def render_feedback_markdown(
             lines.append("_No feedback text recorded._")
         lines.append("")
 
+        messages = _note_messages(n)
+        if messages:
+            lines.append(f"### Conversation ({len(messages)} message{'s' if len(messages) != 1 else ''})")
+            lines.append("")
+            for idx_msg, msg in enumerate(messages, 1):
+                author = str(msg.get("author") or "user")
+                title = f"{author} · {msg.get('version') or 'unversioned'}"
+                if msg.get("statusChange"):
+                    title += f" · status → {msg['statusChange']}"
+                who = "Reviewer" if author == "user" else "Agent"
+                lines.append(f"{idx_msg}. **{who}** ({title}) — `{msg.get('id') or '?'}` · {msg.get('createdAt') or ''}")
+                body_text = str(msg.get("text") or "").strip()
+                for mline in body_text.split("\n") if body_text else [""]:
+                    lines.append(("   > " + mline) if mline else "   >")
+            lines.append("")
+
         res = n.get("resolution")
         if isinstance(res, dict) and res:
             by = str(res.get("by") or "agent").capitalize()
@@ -2624,14 +3062,27 @@ def _handoff_note_ref(note: Dict[str, Any]) -> Dict[str, Any]:
     anchor = note.get("anchor") if isinstance(note.get("anchor"), dict) else {}
     res = note.get("resolution") if isinstance(note.get("resolution"), dict) else {}
     resolved_state = _handoff_resolved_state(res)
+    messages: List[Dict[str, Any]] = []
+    for msg in _note_messages(note):
+        item: Dict[str, Any] = {
+            "id": str(msg.get("id") or ""),
+            "author": str(msg.get("author") or "user"),
+            "version": msg.get("version"),
+            "text": _handoff_oneline(msg.get("text")),
+        }
+        if msg.get("statusChange"):
+            item["statusChange"] = str(msg["statusChange"])
+        messages.append(item)
     return {
         "id": str(note.get("id") or ""),
         "status": str(note.get("status") or "open"),
+        "author": str(note.get("author") or (messages[0]["author"] if messages else "user")),
         "version": str(note.get("version") or ""),
         "scenario": str(note.get("scenario") or ""),
         "scene": _handoff_oneline(note.get("scene")) or _handoff_oneline(_note_scene_line(note)),
         "target": str(anchor.get("noteLabel") or anchor.get("noteId") or anchor.get("textSnippet") or ""),
         "text": _note_text_oneline(note),
+        "messages": messages,
         "resolution": {
             "summary": _handoff_oneline(res.get("summary")),
             "resolvedInVersion": res.get("resolvedInVersion"),
@@ -2639,6 +3090,18 @@ def _handoff_note_ref(note: Dict[str, Any]) -> Dict[str, Any]:
             **({"resolvedState": resolved_state} if resolved_state else {}),
         } if res else None,
     }
+
+
+def _handoff_conversation_lines(n: Dict[str, Any], indent: str = "  ") -> List[str]:
+    """Render a note's multi-round conversation as compact Markdown bullets."""
+    msgs = n.get("messages") or []
+    if len(msgs) <= 1:
+        return []
+    out: List[str] = []
+    for msg in msgs[1:]:
+        tag = f"[{_message_headline(msg)}]"
+        out.append(f"{indent}- {tag} {msg.get('text') or ''}".rstrip())
+    return out
 
 
 def _handoff_display_rel(path: Path, base: Path) -> str:
@@ -2690,6 +3153,7 @@ def render_handoff_md(packet: Dict[str, Any], workbench_arg: Any) -> str:
                 f"- **{n.get('id')}** (`{n.get('version')}` · {n.get('scene') or 'unknown scene'}{target}): "
                 f"{n.get('text') or '(no text)'}"
             )
+            lines.extend(_handoff_conversation_lines(n))
         lines.append("")
 
     lines.append("## Adopted Design Decisions (`resolved`)")
@@ -2707,6 +3171,10 @@ def render_handoff_md(packet: Dict[str, Any], workbench_arg: Any) -> str:
         lines.append(f"- **Resolution version:** `{res.get('resolvedInVersion') or 'n/a'}`")
         lines.append(f"- **Author:** {res.get('by') or 'unknown'}")
         lines.append(f"- **Agent resolution:** {res.get('summary') or '(no summary)'}")
+        convo = _handoff_conversation_lines(n)
+        if convo:
+            lines.append("- **Conversation:**")
+            lines.extend(convo)
         resolved_state = res.get("resolvedState")
         if isinstance(resolved_state, dict) and resolved_state.get("page"):
             route = str(resolved_state.get("page"))
@@ -2732,6 +3200,7 @@ def render_handoff_md(packet: Dict[str, Any], workbench_arg: Any) -> str:
             f"- [ ] **{n.get('id')}**{target} (`{n.get('version')}`): {n.get('text') or '(no text)'}"
         )
         lines.append(f"  - Rationale: {rationale}")
+        lines.extend(_handoff_conversation_lines(n))
         lines.append(f"  - Do not implement in this milestone; carry into the next milestone backlog.")
     lines.append("")
 
@@ -5211,6 +5680,8 @@ def build_parser() -> argparse.ArgumentParser:
             "  protobench serve ./my-workbench\n"
             "  protobench notes ./my-workbench --status open\n"
             "  protobench resolve ./my-workbench note-0001 --status resolved --summary \"Fixed in v2\" --in-version v2\n"
+            "  protobench reply ./my-workbench note-0001 --text \"Confirmed, thanks\" --by user\n"
+            "  protobench add-note ./my-workbench --text \"Check density at 1280\" --target board-card-7 --label \"Task card #7\"\n"
             "  protobench screenshot ./my-workbench --versions all --scenarios all\n"
         ),
         formatter_class=argparse.RawDescriptionHelpFormatter,
@@ -5283,6 +5754,43 @@ def build_parser() -> argparse.ArgumentParser:
     p_res.add_argument("--resolved-route", dest="resolved_route", default=None, help="Destination page[/section] for a resolved note (e.g. settings/general)")
     p_res.add_argument("--by", default="agent", choices=["agent", "user"], help="Who resolved/deferred it (default: agent)")
     p_res.set_defaults(func=cmd_resolve)
+
+    p_reply = sub.add_parser(
+        "reply",
+        help="Append a round message to an existing note (never overwrites earlier rounds)",
+        description=(
+            "Append an independent chat-style message to a note's messages[] history, optionally "
+            "changing its status (and keeping resolution in sync)."
+        ),
+    )
+    p_reply.add_argument("dir", help="Workbench directory")
+    p_reply.add_argument("note_id", help="The note id to reply to")
+    p_reply.add_argument("--text", required=True, help="Message text (required, non-empty)")
+    p_reply.add_argument("--version", default=None, help="Version id the message refers to (default: latest configured version)")
+    p_reply.add_argument("--by", default="agent", choices=["agent", "user"], help="Author of the message (default: agent)")
+    p_reply.add_argument("--status", default=None, choices=["open", "resolved", "deferred"], help="Optional new note status")
+    p_reply.add_argument("--resolved-route", dest="resolved_route", default=None, help="Destination page[/section] (only with --status resolved)")
+    p_reply.set_defaults(func=cmd_reply)
+
+    p_add = sub.add_parser(
+        "add-note",
+        help="Create a new review note (agent follow-up question, change highlight, confirmation)",
+        description=(
+            "Proactively create a new feedback note anchored to an optional page/section/target, "
+            "with the given text and status, saved into feedback.json."
+        ),
+    )
+    p_add.add_argument("dir", help="Workbench directory")
+    p_add.add_argument("--text", required=True, help="Note text (required, non-empty)")
+    p_add.add_argument("--version", default=None, help="Version id (default: latest configured version)")
+    p_add.add_argument("--page", default=None, help="Page id (optional)")
+    p_add.add_argument("--section", default=None, help="Section id within --page (optional)")
+    p_add.add_argument("--scenario", default=None, help="Scenario id (default: config defaultScenario or normal)")
+    p_add.add_argument("--target", default=None, help="Stable element data-pb-id to anchor the note to (optional)")
+    p_add.add_argument("--label", default=None, help="Human label for the target (defaults to --target)")
+    p_add.add_argument("--status", default="open", choices=["open", "resolved", "deferred"], help="Initial status (default: open)")
+    p_add.add_argument("--by", default="agent", choices=["agent", "user"], help="Author (default: agent)")
+    p_add.set_defaults(func=cmd_add_note)
 
     p_md = sub.add_parser(
         "export-md",

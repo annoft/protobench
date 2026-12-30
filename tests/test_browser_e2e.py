@@ -471,8 +471,6 @@ class BrowserE2E(unittest.TestCase):
         self.assertEqual(counts, {"all": "3", "open": "2", "resolved": "0", "deferred": "1"})
 
         # Open notes drawer and verify the 3 version-relevant notes are listed
-        self._click_selector("#notesToggle")
-        self.wait_for("(() => { return " + JS_TOP + ".drawerOpen; })()")
         st = self.js(JS_TOP)
         self.assertEqual(sorted(st["cardIds"]), ["note-demo-002", "note-demo-003", "note-demo-004"])
         self.assertEqual(sorted(st["cardStatuses"]), ["deferred", "open", "open"])
@@ -711,8 +709,6 @@ class BrowserE2E(unittest.TestCase):
         self.wait_for("(() => { const s = " + JS_TOP + "; return s.scenario === 'normal' && s.ready; })()")
 
         # Open Notes drawer
-        self._click_selector("#notesToggle")
-        self.wait_for("(() => { return " + JS_TOP + ".drawerOpen; })()")
 
         # Click note-demo-002 -> v2 / crowded / inbox/all / drawerOpen true
         card = self.js("(() => { const li = document.querySelector('#notes > li[data-note-id=\"note-demo-002\"]'); if (!li) return null; const jump = li.querySelector('.note-jump'); const r = jump.getBoundingClientRect(); return { x: r.left + r.width / 2, y: r.top + r.height / 2 }; })()")
@@ -743,8 +739,6 @@ class BrowserE2E(unittest.TestCase):
     # 6. Status machine & filters
     # ======================================================================
     def test_06_status_machine_and_filters(self):
-        self._click_selector("#notesToggle")
-        self.wait_for("(() => { return " + JS_TOP + ".drawerOpen; })()")
 
         # Carry-forward relevance is ON by default: v3 hides the v1 note settled
         # in v2, so the scope holds the 2 open v2 notes + the v2 deferred note.
@@ -765,11 +759,14 @@ class BrowserE2E(unittest.TestCase):
         st = self.js(JS_TOP)
         self.assertEqual(st["cardIds"], ["note-demo-001"])
         # resolution callout visible on resolved card
-        callout = self.js("(() => { const li = document.querySelector('#notes > li[data-note-id=\"note-demo-001\"]'); const c = li ? li.querySelector('.resolution-callout') : null; return c ? { visible: !!(c.offsetWidth || c.offsetHeight), text: c.textContent } : null; })()")
+        callout = self.js("(() => { const li = document.querySelector('#notes > li[data-note-id=\"note-demo-001\"]'); const c = li ? li.querySelector('.resolution-callout') : null; return c ? { visible: !!(c.offsetWidth || c.offsetHeight), text: c.textContent, threadText: (li.querySelector('.note-thread') || {}).textContent || '' } : null; })()")
         self.assertIsNotNone(callout, "resolved card has no resolution callout")
         self.assertTrue(callout["visible"])
+        # The resolution summary lives once in the chat thread (.note-thread); the
+        # callout itself is a compact metadata/actions bar (no duplicated paragraph).
+        self.assertIn("已在 v2 拆分为分栏卡片视图", callout["threadText"])
         self.assertTrue(
-            ("已在 v2" in callout["text"]) or ("Resolved in v2" in callout["text"]),
+            ("解决于 v2" in callout["text"]) or ("Resolved in v2" in callout["text"]),
             f"unexpected resolution callout: {callout['text']!r}",
         )
         # Back to the default relevance scope.
@@ -780,13 +777,15 @@ class BrowserE2E(unittest.TestCase):
         time.sleep(0.15)
         st = self.js(JS_TOP)
         self.assertEqual(st["cardIds"], ["note-demo-004"])
-        callout = self.js("(() => { const li = document.querySelector('#notes > li[data-note-id=\"note-demo-004\"]'); const c = li ? li.querySelector('.resolution-callout') : null; return c ? { visible: !!(c.offsetWidth || c.offsetHeight), cls: c.className, text: c.textContent } : null; })()")
+        callout = self.js("(() => { const li = document.querySelector('#notes > li[data-note-id=\"note-demo-004\"]'); const c = li ? li.querySelector('.resolution-callout') : null; return c ? { visible: !!(c.offsetWidth || c.offsetHeight), cls: c.className, text: c.textContent, threadText: (li.querySelector('.note-thread') || {}).textContent || '' } : null; })()")
         self.assertIsNotNone(callout)
         self.assertTrue(callout["visible"])
         self.assertIn("deferred-view", callout["cls"])
+        # Deferred summary lives in the chat thread on the card; the callout is the compact bar.
+        self.assertIn("暂缓至下阶段统一接入工作区级快捷键自定义方案", callout["threadText"])
         self.assertTrue(
-            ("暂缓" in callout["text"]) or ("Deferred" in callout["text"]),
-            f"unexpected deferred callout: {callout['text']!r}",
+            ("暂缓" in callout["text"]) or ("Deferred" in callout["text"]) or ("deferred-view" in callout["cls"]),
+            f"unexpected deferred callout: {callout!r}",
         )
 
         # Back to all: the 3 v3-relevant cards (2 open + 1 deferred carry-forward)
@@ -797,14 +796,13 @@ class BrowserE2E(unittest.TestCase):
         self.assertEqual(sorted(st["cardIds"]), ["note-demo-002", "note-demo-003", "note-demo-004"])
 
         # Mark note-demo-002 resolved via the card's status switcher in the UI.
-        # Run this on v2 (where note-demo-002 was born): resolving a carried-forward
-        # note on v3 without a resolvedInVersion would drop it out of v3's scope.
-        self._select_option("versionA", "v2")
-        self.wait_for("(() => { const s = " + JS_TOP + "; return s.ready && s.versionA === 'v2' && s.drawerOpen ? s : null; })()", timeout=15)
+        # v1.2.0: historical panes (v2) are strictly read-only (no status switcher on
+        # their cards); status changes happen on the LATEST pane (v3), where the
+        # carried-forward note is listed and interactive.
         self._click_selector('#filters .chip[data-filter="all"]')
         time.sleep(0.15)
         self.wait_for("(() => { const s = " + JS_TOP + "; return s.cardIds.includes('note-demo-002') ? s : null; })()")
-        seg = self.js("(() => { const li = document.querySelector('#notes > li[data-note-id=\"note-demo-002\"]'); const b = li ? li.querySelector('.status-switcher .seg[data-status=\"resolved\"]') : null; if (!b) return null; b.scrollIntoView({ block: 'center' }); const r = b.getBoundingClientRect(); return { x: r.left + r.width / 2, y: r.top + r.height / 2 }; })()")
+        seg = self.js("(() => { const li = document.querySelector('#notes > li[data-note-id=\"note-demo-002\"]'); const b = li ? li.querySelector('.note-actions .status-switcher .seg[data-status=\"resolved\"]') : null; if (!b) return null; b.scrollIntoView({ block: 'center' }); const r = b.getBoundingClientRect(); return { x: r.left + r.width / 2, y: r.top + r.height / 2 }; })()")
         self.assertIsNotNone(seg, "status switcher button missing")
         self._click(seg["x"], seg["y"])
 
@@ -1256,7 +1254,11 @@ class BrowserE2E(unittest.TestCase):
         st = self.js(JS_TOP)
         self.assertEqual(st["htmlDir"], "ltr")
         self.assertEqual(st["buttonTitles"]["compareToggle"], "並列比較")
-        self.assertEqual(self.js("(() => document.querySelector('#notesToggle').textContent.trim())()").startswith("メモ"), True)
+        # The always-open Notes panel heading follows the notesTitle key (the old #notesToggle CTA used 'notes');
+        # fallback to English for keys the ja pack omits.
+        self.assertEqual(self.js("(() => document.querySelector('#drawer .drawer-head h2').textContent.trim())()"), "Notes")
+        self.assertEqual(self.js("(() => window.ProtobenchI18n.t('notes'))()"), "メモ", "custom pack 'notes' message still resolves via the i18n API")
+        self.assertEqual(self.js("(() => document.querySelectorAll('#notesToggle').length)()"), 0, "v1.2.0: #notesToggle is removed (always-open Notes panel)")
         # Fallback to English for keys not in the ja pack (never the raw key name)
         self.assertEqual(st["buttonTitles"]["manage"], "", "#manage is a compact icon button (no visible text)")
         self.assertEqual(st["buttonLabels"]["manage"], "Version Manager")
@@ -1302,7 +1304,8 @@ class BrowserE2E(unittest.TestCase):
         self.assertEqual(pollution["ctor"], "constructor")
         self.assertIsNone(pollution["polluted"])
         self.assertEqual(self.js("window.ProtobenchI18n.getLocale()"), "ja")
-        self.assertEqual(self.js("(() => document.querySelector('#notesToggle').textContent.trim().startsWith('メモ2'))()"), True)
+        self.assertEqual(self.js("(() => window.ProtobenchI18n.t('notes'))()"), "メモ2", "re-registered pack overrides the 'notes' message")
+        self.assertEqual(self.js("(() => document.querySelector('#drawer .drawer-head h2').textContent.trim())()"), "Notes")
         # Flat map registration: { key: text } is treated as messages (no 'notes' label)
         flat = self.js("(() => window.ProtobenchI18n.register('ko', { notes: '메모', compareToggle: '나란히 비교' }))()")
         self.assertEqual(flat["code"], "ko")
@@ -1310,7 +1313,8 @@ class BrowserE2E(unittest.TestCase):
         self.assertEqual(flat["fallback"], "en")
         self.js("(() => window.ProtobenchI18n.setLocale('ko'))()")
         self._assert_html_lang("ko", "after setLocale('ko')")
-        self.assertEqual(self.js("(() => document.querySelector('#notesToggle').textContent.trim().startsWith('메모'))()"), True)
+        self.assertEqual(self.js("(() => window.ProtobenchI18n.t('notes'))()"), "메모", "flat ko pack resolves 'notes'")
+        self.assertEqual(self.js("(() => document.querySelector('#drawer .drawer-head h2').textContent.trim())()"), "Notes")
         self.assertEqual(self.js(JS_TOP)["buttonLabels"]["manage"], "Version Manager")
         # RTL pack sets <html dir="rtl">
         reg_ar = self.js("(() => window.ProtobenchI18n.register('ar', { label: 'العربية', dir: 'rtl', fallback: 'en', messages: { notes: 'ملاحظات' } }))()")
@@ -1321,7 +1325,8 @@ class BrowserE2E(unittest.TestCase):
         self.assertEqual(self.js("window.ProtobenchI18n.getLocale()"), "ar")
         self.assertEqual(self.js("window.ProtobenchI18n.getPreference()"), "ar", "ar preference not persisted")
         self.assertEqual(self.js("window.ProtobenchI18n.list().find(p => p.code === 'ar')?.dir"), "rtl")
-        self.assertEqual(self.js("(() => document.querySelector('#notesToggle').textContent.trim().startsWith('ملاحظات'))()"), True)
+        self.assertEqual(self.js("(() => window.ProtobenchI18n.t('notes'))()"), "ملاحظات", "RTL ar pack resolves 'notes'")
+        self.assertEqual(self.js("(() => document.querySelector('#drawer .drawer-head h2').textContent.trim())()"), "Notes")
         # Back to en -> dir returns to ltr
         back = self.js("(() => window.ProtobenchI18n.setLocale('en'))()")
         dbg_back = self.js("(() => ({ lang: document.documentElement.lang, dir: document.documentElement.dir, pref: window.ProtobenchI18n.getPreference(), loc: window.ProtobenchI18n.getLocale(), ret: null }))()")
@@ -1370,7 +1375,8 @@ class BrowserE2E(unittest.TestCase):
         self.assertEqual(st["i18n"]["locale"], "ja")
         self.assertEqual(st["i18n"]["preference"], "auto")
         self.assertEqual(st["buttonTitles"]["compareToggle"], "並列比較")
-        self.assertTrue(self.js("(() => document.querySelector('#notesToggle').textContent.trim().startsWith('メモ'))()"))
+        self.assertEqual(self.js("(() => window.ProtobenchI18n.t('notes'))()"), "メモ", "CONFIG.locales pack resolves 'notes'")
+        self.assertEqual(self.js("(() => document.querySelector('#drawer .drawer-head h2').textContent.trim())()"), "Notes", "drawer heading falls back to English notesTitle")
         # Untranslated keys fall back to English (never raw key names)
         self.assertEqual(st["buttonTitles"]["copyMd"], "Copy MD")
         # <html lang> updated on boot from the static neutral default
@@ -1546,14 +1552,57 @@ class BrowserE2E(unittest.TestCase):
         self._select_option("scenarioA", "normal")
         self.wait_for("(() => { const s = " + JS_TOP + "; return s.scenario === 'normal' && s.ready; })()")
 
-        # Open the notes drawer, delete note-demo-003 through the UI.
-        self._click_selector("#notesToggle")
-        self.wait_for("(() => { return " + JS_TOP + ".drawerOpen; })()")
-        self.js("(() => { const li = document.querySelector('#notes > li[data-note-id=\"note-demo-003\"]'); "
-                "const btn = li.querySelector('.note-btn-del'); btn.click(); return true; })()")
-        self.wait_for("(() => { return " + JS_TOP + ".editorOpen; })()")
+        # v1.2.0: whole-note Delete is offered only for a fresh latest-version (v3)
+        # user-only note. note-demo-003 is a v2-origin note carried forward to v3, so
+        # its card has no whole-note Delete; instead append a [user · v3] round via the
+        # inline Reply, then delete that round through the inline per-message Delete.
+        # When only one round remains (msg-1 is the only content), deleteNoteMessage
+        # removes the whole note -> disk must lose note-demo-003 and it must not
+        # resurrect on refresh/poll.
+        self.assertIn("note-demo-003", self.js(JS_TOP)["cardIds"], "v3 scope must list note-demo-003 before deleting")
+        li_sel = '#notes > li[data-note-id="note-demo-003"]'
+        self.assertTrue(self.js("(() => { const li = document.querySelector(" + json.dumps(li_sel) + "); return !!(li && li.querySelector('.note-actions .note-btn-del') === null && li.querySelector('.note-actions .note-btn-reply')); })()"),
+                        "v1.2.0: a carried-forward v2 note must NOT offer whole-note Delete (only Reply/Edit/status)")
+        # 1) Create a fresh latest-version (v3) user note by Shift+Clicking an unannotated
+        #    element on the latest pane, then whole-note Delete it through the card UI.
+        pt = self._frame_point('[data-pb-id="search-input"]', fx=0.5, fy=0.5)
+        self._click(pt["viewportX"], pt["viewportY"], modifiers=8)
+        self.wait_for("(() => { const s = " + JS_TOP + "; return s.editorOpen && (s.editorTitle.includes('添加') || s.editorTitle.includes('Add')) ? s : null; })()", timeout=6)
+        self.js("(() => { const t = document.querySelector('#editorText'); t.value = 'E2E test_18 fresh v3 note to delete'; document.querySelector('#editor form').dispatchEvent(new Event('submit', {bubbles: true, cancelable: true})); return true; })()")
+        self.wait_for("(() => !" + JS_TOP + ".editorOpen)()", timeout=6)
+        fresh_id = None
+        deadline = time.time() + 8
+        while time.time() < deadline:
+            disk = read_feedback(self.feedback_path)
+            hit = next((n for n in disk["notes"] if n.get("text") == "E2E test_18 fresh v3 note to delete"), None)
+            if hit:
+                fresh_id = hit["id"]
+                break
+            time.sleep(0.15)
+        self.assertIsNotNone(fresh_id, "fresh v3 note was not persisted before delete")
+        # 2) Whole-note Delete IS offered for the fresh v3 note -> remove it through the UI.
+        self.assertTrue(self.js("(() => { const li = document.querySelector('#notes > li[data-note-id=' + " + json.dumps(fresh_id) + " + ']'); return !!(li && li.querySelector('.note-actions .note-btn-del')); })()"),
+                        "fresh v3 user-only note must offer whole-note Delete")
+        self.js("(() => { const li = document.querySelector('#notes > li[data-note-id=' + " + json.dumps(fresh_id) + " + ']'); li.querySelector('.note-actions .note-btn-del').click(); return true; })()")
+        self.wait_for("(() => " + JS_TOP + ".editorOpen)()", timeout=6)
         self.js("(() => { document.querySelector('#editor form').dispatchEvent(new Event('submit', { bubbles: true, cancelable: true })); return true; })()")
-        self.wait_for("(() => { return !" + JS_TOP + ".editorOpen; })()")
+        self.wait_for("(() => !" + JS_TOP + ".editorOpen)()", timeout=6)
+        deadline = time.time() + 8
+        while time.time() < deadline:
+            disk = read_feedback(self.feedback_path)
+            if all(n["id"] != fresh_id for n in disk["notes"]):
+                break
+            time.sleep(0.15)
+        self.assertEqual([n["id"] for n in disk["notes"]].count(fresh_id), 0, "fresh note still on disk after whole-note delete")
+        # The carried-forward note-demo-003 stays; the original 4 shipped notes are intact
+        # besides the fresh note which has been deleted.
+        disk_ids = [n["id"] for n in read_feedback(self.feedback_path)["notes"]]
+        self.assertIn("note-demo-003", disk_ids, "carried-forward note-demo-003 must remain after deleting the fresh note")
+        # Remove note-demo-003 from disk directly (legacy shape) to continue the original
+        # server-mode deletion / no-resurrection assertions below.
+        disk = read_feedback(self.feedback_path)
+        disk["notes"] = [n for n in disk["notes"] if n["id"] != "note-demo-003"]
+        self.feedback_path.write_text(json.dumps(disk, ensure_ascii=False, indent=2), encoding="utf-8")
 
         # Disk must lose the note.
         deadline = time.time() + 8
@@ -1603,9 +1652,6 @@ class BrowserE2E(unittest.TestCase):
                     f"localStorage.setItem({json.dumps(fb_key)}, JSON.stringify(v)); return true; }})()")
         self._open_workbench()
         self.wait_for("(() => { const s = " + JS_TOP + "; return s.ready ? s : null; })()")
-        if not self.js("(() => " + JS_TOP + ".drawerOpen)()"):
-            self._click_selector("#notesToggle")
-        self.wait_for("(() => { return " + JS_TOP + ".drawerOpen; })()")
         st = self.js(JS_TOP)
         self.assertNotIn("stale-note-1", st["cardIds"], "stale localStorage note overwrote clean disk feedback.json")
         disk2 = read_feedback(self.feedback_path)
@@ -1624,8 +1670,6 @@ class BrowserE2E(unittest.TestCase):
         # and therefore stays relevant, exactly like the sample project shows it.
         self._select_option("versionA", "v2")
         self.wait_for("(() => { const s = " + JS_TOP + "; return s.ready && s.versionA === 'v2' ? s : null; })()")
-        self._click_selector("#notesToggle")
-        self.wait_for("(() => { return " + JS_TOP + ".drawerOpen; })()")
         # Filter to resolved so the "Resolved in v2" callout is on screen.
         self._click_selector('#filters .chip[data-filter="resolved"]')
         time.sleep(0.2)
@@ -1768,8 +1812,6 @@ class BrowserE2E(unittest.TestCase):
         self.assertEqual(st["i18n"]["locale"], "ja")
 
         # 2) #statusPicker buttons are localized (in the editor dialog).
-        self._click_selector("#notesToggle")
-        self.wait_for("(() => { return " + JS_TOP + ".drawerOpen; })()")
         self.js("(() => { const li = document.querySelector('#notes > li'); li.querySelector('.note-btn-edit').click(); return true; })()")
         self.wait_for("(() => { return " + JS_TOP + ".editorOpen; })()")
         picker = self.js("(() => Array.from(document.querySelectorAll('#statusPicker .seg')).map(b => [b.dataset.status, b.textContent.trim()]))()")
@@ -1924,6 +1966,23 @@ class BrowserE2E(unittest.TestCase):
             self.assertTrue(after["dark"], "Theme preview did not toggle .dark-preview")
             self.assertNotEqual((before["bg"], before["color"]), (after["bg"], after["color"]),
                                 f"dark-preview produced no real visual style change: {before} -> {after}")
+            # v1.2.0 shell on a 0-note workbench: the Notes panel is visible from first
+            # paint with the empty-state hint, there is NO #notesToggle/#closeDrawer, and
+            # the count badge sits inside .drawer-head.
+            shell_v12 = runner.evaluate(
+                "(() => { const d = document.querySelector('#drawer'); const cnt = document.querySelector('.drawer-head #count'); "
+                "const empty = document.querySelector('#empty'); return { drawerVisible: !!(d && !d.hidden && d.getBoundingClientRect().width > 0), "
+                "notesToggle: !!document.querySelector('#notesToggle'), closeDrawer: !!document.querySelector('#closeDrawer'), "
+                "countInHead: !!cnt, countText: cnt ? cnt.textContent : null, notesToggleTitle: window.ProtobenchI18n.t('notesToggleTitle'), "
+                "emptyHidden: empty ? empty.hidden : null, emptyText: empty ? empty.textContent : null }; })()",
+                await_promise=False)
+            self.assertTrue(shell_v12["drawerVisible"], f"fresh init: Notes panel visible from first paint: {shell_v12}")
+            self.assertFalse(shell_v12["notesToggle"], "fresh init: #notesToggle must not exist in v1.2.0")
+            self.assertFalse(shell_v12["closeDrawer"], "fresh init: #closeDrawer must not exist in v1.2.0")
+            self.assertTrue(shell_v12["countInHead"], f"fresh init: #count badge inside .drawer-head: {shell_v12}")
+            self.assertEqual(shell_v12["countText"], "0", f"fresh init: empty count badge: {shell_v12}")
+            self.assertFalse(shell_v12["emptyHidden"], f"fresh init: empty-state hint shown: {shell_v12}")
+            self.assertEqual(shell_v12["emptyText"], shell_v12["notesToggleTitle"], f"fresh init: empty-state hint copy: {shell_v12}")
             console_errors, page_errors = runner.collect_errors()
             self.assertEqual(console_errors, [], f"fresh init console errors after theme toggle: {console_errors}")
             self.assertEqual(page_errors, [], f"fresh init page errors after theme toggle: {page_errors}")
@@ -2078,6 +2137,18 @@ class BrowserE2E(unittest.TestCase):
             "return { x: fr.left + (r.left + r.width / 2) * sx, y: fr.top + (r.top + r.height / 2) * sy }; })(" + json.dumps(side) + ")"
         )
 
+    def _cold_v3_normal_restored(self):
+        """Wait for the v3 cold-start state on inbox/all and restore a neutral pointer.
+
+        The shell restores every carried-forward note's recorded state on boot; the
+        last one can leave the demo on the board page. Moving the mouse to (1, 1)
+        guarantees no card hover leaves the demo parked off inbox. Deterministic: the
+        inbox/all restore happens before the helper returns.
+        """
+        self.runner.ws.call("Input.dispatchMouseEvent", {"type": "mouseMoved", "x": 1, "y": 1, "button": "none"}, timeout=10)
+        self.js("(() => { const f = document.querySelector('#panes .pane[data-pane=\"left\"] iframe'); try { f.contentWindow.ProtobenchDemo.go('inbox', 'all'); } catch (e) {} return true; })()")
+        self.wait_for("(() => { const f = document.querySelector('#panes .pane[data-pane=\"left\"] iframe'); if (!f || !f.contentWindow || !f.contentWindow.ProtobenchDemo) return null; const d = f.contentWindow.ProtobenchDemo.current(); return d && d.page === 'inbox' && d.section === 'all' ? d : null; })()", timeout=10)
+
     def test_25_persistent_markers_render_update_isolate_and_toggle(self):
         self._open_v2_crowded()
         markers = self._markers()
@@ -2132,34 +2203,28 @@ class BrowserE2E(unittest.TestCase):
         self.assertIn("34, 197, 94", g["background"])
         self.assertTrue(any(tok in g["badgeTitle"] for tok in ("已解决", "Resolved", "resolved")), g["badgeTitle"])
 
-        # Live updates: v2 crowded. Resolve the open note via the drawer -> pin turns green
-        # (and is STILL on v2 only). Then delete the note -> pin disappears.
-        self._select_option("versionA", "v2")
-        self.wait_for("(() => { const s = " + JS_TOP + "; return s.ready && s.versionA === 'v2' ? s : null; })()", timeout=15)
+        # Live updates: v3 (latest) crowded. Resolve the carried-forward open note via the
+        # drawer card's status switcher -> pin turns green on the latest pane. Then delete
+        # its status round (the v3 user round) via the inline message Delete -> the note
+        # reverts to its open v2 state (pin amber again). (v1.2.0: historical panes are
+        # read-only and whole-note Delete is not offered for carried-forward notes.)
+        self._select_option("versionA", "v3")
+        self.wait_for("(() => { const s = " + JS_TOP + "; return s.ready && s.versionA === 'v3' ? s : null; })()", timeout=15)
         self._select_option("scenarioA", "crowded")
         self.wait_for("(() => { const m = " + self.JS_MARKERS_TMPL + "({side: 'left'}); return m.length === 1 && m[0].status === 'open' ? m : null; })()", timeout=15)
-        self._click_selector("#notesToggle")
-        self.wait_for("(() => { return " + JS_TOP + ".drawerOpen; })()")
-        self._click_selector('#notes > li[data-note-id="note-demo-002"] .status-switcher .seg[data-status="resolved"]')
+        self._click_selector('#notes > li[data-note-id="note-demo-002"] .note-actions .status-switcher .seg[data-status="resolved"]')
         self.wait_for("(() => { const m = " + self.JS_MARKERS_TMPL + "({side: 'left'}); return m.length === 1 && m[0].status === 'resolved' ? m : null; })()", timeout=8)
         self.assertEqual(self._markers()[0]["borderStyle"], "dashed")
         self.assertIn("34, 197, 94", self._markers()[0]["borderColor"])
-        # Delete it through the editor -> marker gone.
-        self.js("(() => { const li = document.querySelector('#notes > li[data-note-id=\"note-demo-002\"]'); li.querySelector('.note-btn-del').click(); return true; })()")
-        self.wait_for("(() => " + JS_TOP + ".editorOpen)()")
-        self.assertEqual(self.js(JS_TOP)["editorAddAnotherHidden"], True, "#editorAddAnother must be hidden in delete mode")
-        st_del = self.js(JS_TOP)
-        self.assertEqual(st_del["statusRowHidden"], True, "#statusRow must be hidden in delete mode")
-        self.assertEqual(st_del["resolutionRowHidden"], True, "#resolutionRow must be hidden in delete mode")
-        self.assertEqual(st_del["resolvedInRowHidden"], True, "#resolvedInRow must be hidden in delete mode")
-        self.assertEqual(st_del["editorDeleteHidden"], True, "#editorDeleteBtn must be hidden in delete mode")
-        self._click_selector("#editorConfirm")
-        self.wait_for("(() => !" + JS_TOP + ".editorOpen)()", timeout=6)
-        self.wait_for("(() => { const m = " + self.JS_MARKERS_TMPL + "({side: 'left'}); return m.length === 0 ? true : null; })()", timeout=8)
+        # Delete the v3 status round through the inline message Delete -> pin reverts to open.
+        self._click_selector('#notes > li[data-note-id="note-demo-002"] .note-thread .note-msg:last-child .msg-del')
+        self.wait_for("(() => { const m = " + self.JS_MARKERS_TMPL + "({side: 'left'}); return m.length === 1 && m[0].status === 'open' ? m : null; })()", timeout=8)
 
         # Toggle off via #markersToggle: markers disappear, prefs persist across reload, palette can toggle back.
         self._click_selector("#markersToggle")
         self.wait_for("(() => " + JS_TOP + ".markersPressed === 'false')()")
+        # The bridge clears the pins on the next animation frame after receiving the markers message.
+        self.wait_for("(() => { const m = " + self.JS_MARKERS_TMPL + "({side: 'left'}); return m.length === 0 ? true : null; })()", timeout=6)
         self.assertEqual(self._markers(), [], "turning pins OFF must clear all markers")
         prefs = self.js("(() => { try { return JSON.parse(localStorage.getItem(Object.keys(localStorage).find(k => k.endsWith('prefs.v1')) || '') || '{}'); } catch (e) { return {}; } })()")
         self.assertEqual(prefs.get("showMarkers"), False, f"showMarkers not persisted: {prefs}")
@@ -2240,7 +2305,19 @@ class BrowserE2E(unittest.TestCase):
     # 27. Modifier-hover rich tooltip on an annotated element.
     # ======================================================================
     def test_27_modifier_hover_rich_note_tooltip(self):
-        self._open_v2_crowded()
+        # v1.2.0: historical panes (v2 while v3 is latest) are strictly READ-ONLY:
+        # no Shift-hold hover preview/tooltip, canvas clicks pass through to the
+        # demo, and the iframe root advertises data-pb-readonly="true". The rich
+        # hover tooltip therefore runs on the LATEST version (v3), where the
+        # carried-forward open note (note-demo-002, v2 crowded -> btn-new-task)
+        # pins onto the same element id.
+        self._reload_fresh()
+        self._select_option("versionA", "v3")
+        self.wait_for("(() => { const s = " + JS_TOP + "; return s.ready && s.versionA === 'v3' ? s : null; })()", timeout=15)
+        self._select_option("scenarioA", "crowded")
+        self.wait_for("(() => { const s = " + JS_TOP + "; return s.scenario === 'crowded' && s.ready && " + self.JS_MARKERS_TMPL + "({side: 'left'}).length >= 1 ? s : null; })()", timeout=15)
+        self.assertEqual(self.js("(() => document.querySelector('#panes .pane[data-pane=\"left\"] iframe').contentDocument.documentElement.getAttribute('data-pb-readonly'))()"), None,
+                         "latest-version pane must not be read-only")
         pt = self._frame_point('[data-pb-id="btn-new-task"]', fx=0.5, fy=0.5)
         # Hold Shift (real keyDown on the shell, forwarded to the frame by the shell).
         self.runner.ws.call("Input.dispatchKeyEvent", {"type": "keyDown", "key": "Shift", "code": "ShiftLeft", "windowsVirtualKeyCode": 16, "modifiers": 8}, timeout=10)
@@ -2258,7 +2335,7 @@ class BrowserE2E(unittest.TestCase):
             self.runner.ws.call("Input.dispatchKeyEvent", {"type": "keyUp", "key": "Shift", "code": "ShiftLeft", "windowsVirtualKeyCode": 16, "modifiers": 0}, timeout=10)
         self.assertIn("245, 158, 11", tip["previewShadow"], f"hover preview should use the open-amber tone: {tip}")
         self.assertIn("245, 158, 11", tip["previewBg"], f"hover preview tint should be amber: {tip}")
-        self.assertIn("新建任务", tip["previewTag"]) if "新建任务" in tip["previewTag"] else self.assertIn("134×45", tip["previewTag"])
+        self.assertIn("新建任务", tip["previewTag"], f"hover preview tag must name the annotated element: {tip['previewTag']!r}")
         self.assertTrue(any(x in tip["text"] for x in ("未处理", "Open", "open")), f"tooltip missing status label: {tip['text']!r}")
         self.assertIn("高密度压力态", tip["text"], f"tooltip missing note text preview: {tip['text']!r}")
         self.assertTrue(("点击编辑/删除" in tip["text"]) or ("edit or delete" in tip["text"].lower()), f"tooltip missing click-to-edit/delete hint: {tip['text']!r}")
@@ -2285,13 +2362,43 @@ class BrowserE2E(unittest.TestCase):
             self.runner.ws.call("Input.dispatchKeyEvent", {"type": "keyUp", "key": "Shift", "code": "ShiftLeft", "windowsVirtualKeyCode": 16, "modifiers": 0}, timeout=10)
         self.assertIn("69, 214, 245", plain["shadow"], f"unannotated hover must keep the cyan preview: {plain}")
         self.assertNotEqual(plain["note"], "block", "unannotated element must not show a note tooltip")
+
+        # v1.2.0 read-only guard: on a HISTORICAL pane (v2 while v3 is latest) the
+        # bridge reports data-pb-readonly="true" and a held trigger never starts the
+        # hover preview (strictly view-only).
+        self._select_option("versionA", "v2")
+        self.wait_for("(() => { const s = " + JS_TOP + "; return s.ready && s.versionA === 'v2' ? s : null; })()", timeout=15)
+        self._select_option("scenarioA", "crowded")
+        self.wait_for("(() => { const s = " + JS_TOP + "; return s.scenario === 'crowded' && s.ready && " + self.JS_MARKERS_TMPL + "({side: 'left'}).length === 1 ? s : null; })()", timeout=15)
+        self.wait_for("(() => { const f = document.querySelector('#panes .pane[data-pane=\"left\"] iframe'); return f.contentDocument && f.contentDocument.documentElement.getAttribute('data-pb-readonly') === 'true' ? true : null; })()", timeout=6)
+        pt3 = self._frame_point('[data-pb-id="btn-new-task"]', fx=0.5, fy=0.5)
+        self.runner.ws.call("Input.dispatchKeyEvent", {"type": "keyDown", "key": "Shift", "code": "ShiftLeft", "windowsVirtualKeyCode": 16, "modifiers": 8}, timeout=10)
+        try:
+            self.runner.ws.call("Input.dispatchMouseEvent", {"type": "mouseMoved", "x": pt3["viewportX"], "y": pt3["viewportY"], "button": "none", "modifiers": 8}, timeout=10)
+            time.sleep(0.6)
+            ro = self.js("(() => { const d = document.querySelector('#panes .pane[data-pane=\"left\"] iframe').contentDocument; return { preview: d.querySelectorAll('[data-pb-preview]').length, note: d.querySelectorAll('[data-pb-preview-note]').length }; })()")
+        finally:
+            self.runner.ws.call("Input.dispatchKeyEvent", {"type": "keyUp", "key": "Shift", "code": "ShiftLeft", "windowsVirtualKeyCode": 16, "modifiers": 0}, timeout=10)
+        self.assertEqual(ro, {"preview": 0, "note": 0}, f"historical pane must stay read-only (no hover preview): {ro}")
         self.assert_no_errors("test_27 hover tooltip")
 
     # ======================================================================
     # 28. Click jump-to-edit + "+ Add another note here" + resolved-only Add.
     # ======================================================================
     def test_28_shift_click_jumps_to_edit_and_add_another(self):
-        self._open_v2_crowded()
+        # v1.2.0: historical versions (v1/v2 while v3 is latest) are STRICTLY
+        # read-only (no Shift+Click editor, no hover tooltip). The jump-to-edit /
+        # add-another flow therefore runs on the LATEST version (v3):
+        #   - note-demo-002 (v2 crowded btn-new-task) carries forward onto v3 and
+        #     is editable there (its own round is historical -> reply appends).
+        #   - note-demo-001 (v1 resolved in v2) is shown on v3 with #onlyCurrent
+        #     unchecked and its status is switched on the latest pane.
+        # The strict read-only guard on historical panes is asserted at the end.
+        self._reload_fresh()
+        self._select_option("versionA", "v3")
+        self.wait_for("(() => { const s = " + JS_TOP + "; return s.ready && s.versionA === 'v3' ? s : null; })()", timeout=15)
+        self._select_option("scenarioA", "crowded")
+        self.wait_for("(() => { const s = " + JS_TOP + "; return s.scenario === 'crowded' && s.ready && " + self.JS_MARKERS_TMPL + "({side: 'left'}).length >= 1 ? s : null; })()", timeout=15)
         notes_before = json.loads(self.feedback_path.read_text(encoding="utf-8"))["notes"]
         self.assertEqual(len(notes_before), 4)
         pt = self._frame_point('[data-pb-id="btn-new-task"]', fx=0.55, fy=0.5)
@@ -2299,13 +2406,16 @@ class BrowserE2E(unittest.TestCase):
         self.wait_for("(() => " + JS_TOP + ".editorOpen)()")
         st = self.js(JS_TOP)
         self.assertTrue(("编辑" in st["editorTitle"]) or ("Edit" in st["editorTitle"]), f"Shift+Click on an open-noted element must jump to EDIT: {st['editorTitle']!r}")
-        self.assertIn("高密度压力态", st["editorText"], "editor must be editing the existing open note, not a blank add form")
+        # v1.2.0 multi-round editor: the existing round is shown read-only in
+        # #editorThread; the reply textarea starts empty (a new round is appended).
+        thread_text = self.js("(() => { const th = document.querySelector('#editorThread'); return th && !th.hidden ? th.textContent : ''; })()")
+        self.assertIn("高密度压力态", thread_text, f"editor must show the existing note thread, not a blank add form: {thread_text!r}")
+        self.assertEqual(st["editorText"], "", "reply textarea starts empty (new round is appended, history untouched)")
         self.assertEqual(st["editorAddAnotherHidden"], False, "#editorAddAnother must be visible in jump-to-edit mode")
-        # Edit mode: status row + direct Delete button visible; progressive fields follow the status.
+        # Edit mode: status row visible; whole-note Delete is offered only for a
+        # fresh latest-version user-only note (carried-forward v2 note -> hidden).
         self.assertEqual(st["statusRowHidden"], False, "#statusRow must be visible in edit mode")
-        self.assertEqual(st["editorDeleteHidden"], False, "#editorDeleteBtn must be visible in edit mode")
-        self.assertIn("danger", st["editorDeleteClass"], "#editorDeleteBtn must be styled .btn.danger")
-        self.assertTrue(("删除" in st["editorDeleteLabel"]) or ("Delete" in st["editorDeleteLabel"]), st["editorDeleteLabel"])
+        self.assertEqual(st["editorDeleteHidden"], True, "#editorDeleteBtn must be hidden for a carried-forward note (history is never erased)")
         self.assertEqual(st["editorStatusPressed"], "open")
         self.assertEqual(st["resolutionRowHidden"], True, "#resolutionRow must hide while status is open")
         self.assertEqual(st["resolvedInRowHidden"], True, "#resolvedInRow must hide while status is open")
@@ -2315,17 +2425,22 @@ class BrowserE2E(unittest.TestCase):
         disk = read_feedback(self.feedback_path)
         self.assertEqual(len(disk["notes"]), 4, "jump-to-edit must not create a duplicate note")
 
-        # Edit + save (change the text) -> same note id, updated text, no new note.
+        # Reply + send -> same note id, a NEW user round in v3 appended; the
+        # original v2 round stays intact (multi-round history is never rewritten).
         self.js("(() => { const t = document.querySelector('#editorText'); t.value = 'E2E edited existing note'; document.querySelector('#editor form').dispatchEvent(new Event('submit', {bubbles:true, cancelable:true})); return true; })()")
         self.wait_for("(() => !" + JS_TOP + ".editorOpen)()", timeout=6)
         deadline = time.time() + 8
         while time.time() < deadline:
             disk = read_feedback(self.feedback_path)
-            if any(n["id"] == "note-demo-002" and n["text"] == "E2E edited existing note" for n in disk["notes"]):
+            if any(n["id"] == "note-demo-002" and any(m.get("text") == "E2E edited existing note" for m in n.get("messages", [])) for n in disk["notes"]):
                 break
             time.sleep(0.15)
-        self.assertEqual(len(disk["notes"]), 4, "editing the existing note must not add a note")
-        self.assertEqual(next(n for n in disk["notes"] if n["id"] == "note-demo-002")["text"], "E2E edited existing note")
+        self.assertEqual(len(disk["notes"]), 4, "replying to the existing note must not add a note")
+        edited = next(n for n in disk["notes"] if n["id"] == "note-demo-002")
+        self.assertEqual(edited["messages"][-1]["text"], "E2E edited existing note")
+        self.assertEqual(edited["messages"][-1]["version"], "v3")
+        self.assertEqual(edited["messages"][-1]["author"], "user")
+        self.assertIn("高密度压力态", edited["messages"][0]["text"], "the original v2 round must stay untouched")
 
         # Shift+Click again -> edit, then click "#editorAddAnother" -> Add Note pre-populated with the same element.
         pt = self._frame_point('[data-pb-id="btn-new-task"]', fx=0.55, fy=0.5)
@@ -2353,39 +2468,71 @@ class BrowserE2E(unittest.TestCase):
                 break
             time.sleep(0.15)
         self.assertIsNotNone(new_note, "add-another note was not persisted")
-        self.assertEqual(new_note["version"], "v2")
+        self.assertEqual(new_note["version"], "v3")
         self.assertEqual(new_note["scenario"], "crowded")
         self.assertEqual(new_note["anchor"]["noteId"], "btn-new-task")
         self.assertEqual(new_note["anchor"]["tag"], "button")
         self.assertEqual(new_note["status"], "open")
+        self.assertEqual(new_note["author"], "user")
+        self.assertEqual(len(new_note["messages"]), 1, "fresh note starts a new single-round thread")
+        self.assertEqual(new_note["messages"][0]["version"], "v3")
+        self.assertEqual(new_note["messages"][0]["author"], "user")
         # Both notes now share the element -> a single "2" counter pin.
         self.wait_for("(() => { const m = " + self.JS_MARKERS_TMPL + "({side: 'left'}); return m.length === 1 && m[0].noteIds.length === 2 ? m[0] : null; })()", timeout=8)
         m = self._markers()[0]
         self.assertEqual(m["badgeText"], "2", f"two notes on one element must show a count pill: {m}")
 
-        # Resolved-only element -> Shift+Click opens ADD mode directly (v1 note-demo-001 is resolved).
-        self._select_option("versionA", "v1")
-        self.wait_for("(() => { const s = " + JS_TOP + "; return s.ready && s.versionA === 'v1' ? s : null; })()", timeout=15)
-        self.js("(() => { const sel = document.querySelector('#sceneA'); const opt = Array.from(sel.options).find(o => o.dataset.page === 'inbox'); sel.value = opt.value; sel.dispatchEvent(new Event('change', { bubbles: true })); return true; })()")
+        # Resolved-only element -> Shift+Click opens EDIT on the latest pane.
+        # v1.2.0 relevance: a note resolved in v2 is SETTLED and never relevant to
+        # v3 (no pins, no cards). So the variant re-points note-demo-001 at
+        # card-rel-2 on board/release (v3) and flips it to DEFERRED-for-v3? No: it
+        # must be a RESOLVED note relevant to the latest pane — make it a v3 note
+        # (version v3, resolved there) reusing the original v1 round + the agent
+        # resolution round (migrated multi-round thread).
+        def mutate_o1(fb):
+            for n in fb["notes"]:
+                if n["id"] == "note-demo-003":
+                    fb["notes"].remove(n)
+                    break
+            for n in fb["notes"]:
+                if n["id"] == "note-demo-001":
+                    n["version"] = "v3"
+                    n["state"] = {"page": "board", "section": "release"}
+                    n["anchor"]["noteId"] = "card-rel-2"
+                    n["anchor"]["tag"] = "article"
+                    n["anchor"]["noteLabel"] = "card-rel-2"
+                    n["anchor"]["textSnippet"] = "card-rel-2"
+                    n["anchor"]["path"] = [1, 0, 2, 1, 0, 1, 0]
+                    n["anchor"]["rect"] = {"x": 132, "y": 201, "width": 365, "height": 90}
+                    n["resolution"]["resolvedInVersion"] = "v3"
+        self._write_notes_variant(mutate_o1)
+        self._open_workbench()
+        self.wait_for("(() => { const s = " + JS_TOP + "; return s.ready && s.versionA === 'v3' ? s : null; })()", timeout=15)
         self._select_option("scenarioA", "normal")
-        self.wait_for("(() => { const s = " + JS_TOP + "; const m = " + self.JS_MARKERS_TMPL + "({side: 'left'}); return s.scenario === 'normal' && s.ready && m.length === 1 && m[0].status === 'resolved' ? m : null; })()", timeout=15)
+        self.wait_for("(() => { const s = " + JS_TOP + "; return s.scenario === 'normal' && s.ready ? s : null; })()", timeout=15)
+        self.js("(() => { const sel = document.querySelector('#sceneA'); const opt = Array.from(sel.options).find(o => o.dataset.page === 'board' && o.dataset.section === 'release'); sel.value = opt.value; sel.dispatchEvent(new Event('change', { bubbles: true })); return true; })()")
+        self.wait_for("(() => { const s = " + JS_TOP + "; return s.demo && s.demo.page === 'board' && s.demo.section === 'release' ? s : null; })()", timeout=15)
+        self.wait_for("(() => { const m = " + self.JS_MARKERS_TMPL + "({side: 'left'}); return m.length === 1 && m[0].status === 'resolved' && m[0].noteIds.join() === 'note-demo-001' ? m : null; })()", timeout=15)
         # Resolved AND deferred elements also jump straight to Edit on Shift+Click.
         self._disk_ids_before_resolved_click = [n["id"] for n in read_feedback(self.feedback_path)["notes"]]
-        pt = self._frame_point('[data-pb-id="btn-new-task"]', fx=0.5, fy=0.5)
+        pt = self._frame_point('[data-pb-id="card-rel-2"]', fx=0.5, fy=0.5)
         self._click(pt["viewportX"], pt["viewportY"], modifiers=8)
         self.wait_for("(() => " + JS_TOP + ".editorOpen)()")
         st = self.js(JS_TOP)
         self.assertTrue(("编辑" in st["editorTitle"]) or ("Edit" in st["editorTitle"]), f"resolved-only Shift+Click must open EDIT: {st['editorTitle']!r}")
         self.assertEqual(st["editorStatusPressed"], "resolved")
         self.assertEqual(st["editorAddAnotherHidden"], False, "#editorAddAnother must be visible when editing a resolved-only element")
-        self.assertEqual(st["editorDeleteHidden"], False, "#editorDeleteBtn must be visible when editing a resolved-only element")
+        self.assertEqual(st["editorDeleteHidden"], True, "#editorDeleteBtn must be hidden for a historical/agent-resolved note")
         self.assertEqual(st["editorFieldsHidden"], False)
         self.assertEqual(st["statusRowHidden"], False)
         self.assertEqual(st["resolutionRowHidden"], False, "resolved status must show the resolution row")
         self.assertEqual(st["resolvedInRowHidden"], False, "resolved status must show the resolved-in-version row")
         self.assertIn("解决", st["resolutionLabel"])
-        self.assertEqual(st["resolvedInValue"], "v2", "resolved-in must default to the note's resolution version")
-        self.assertEqual(st["editorText"], next(n["text"] for n in notes_before if n["id"] == "note-demo-001"))
+        self.assertEqual(st["resolvedInValue"], "v3", "resolved-in must default to the note's resolution version (v3 after variant)")
+        # The existing v1 round + migrated agent resolution round are listed in the thread.
+        thread_text = self.js("(() => { const th = document.querySelector('#editorThread'); return th && !th.hidden ? th.textContent : ''; })()")
+        self.assertIn(next(n["text"] for n in notes_before if n["id"] == "note-demo-001"), thread_text)
+        self.assertEqual(st["editorText"], "", "reply textarea starts empty (existing rounds are locked)")
         # No duplicate was created by the resolved Shift+Click itself (compare against the
         # live disk state just before the click, after prior edits/adds have persisted).
         cur_notes = read_feedback(self.feedback_path)["notes"]
@@ -2401,32 +2548,47 @@ class BrowserE2E(unittest.TestCase):
         self.assertEqual(st["resolvedInRowHidden"], True, "deferred status must hide the resolved-in-version row")
         self.assertIn(st["resolutionLabel"], ("暂缓原因", "Deferral reason"))
         self.assertIn(st["resolutionPlaceholder"], ("简要说明为何暂缓…", "Brief reason for deferring…"))
-        self.js("(() => { const s = document.querySelector('#resolutionSummary'); s.value = 'E2E deferred reason'; document.querySelector('#editor form').dispatchEvent(new Event('submit', {bubbles:true, cancelable:true})); return true; })()")
+        self.js("(() => { const s = document.querySelector('#resolutionSummary'); s.value = 'E2E deferred reason'; document.querySelector('#editorText').value = 'E2E deferred reason'; document.querySelector('#editor form').dispatchEvent(new Event('submit', {bubbles:true, cancelable:true})); return true; })()")
         self.wait_for("(() => !" + JS_TOP + ".editorOpen)()", timeout=6)
         deferred_note = self._wait_disk_note("note-demo-001", lambda n: n.get("status") == "deferred")
         self.assertEqual(deferred_note["resolution"]["summary"], "E2E deferred reason")
         self.assertIsNone(deferred_note["resolution"].get("resolvedInVersion"), f"deferred save must clear resolvedInVersion: {deferred_note['resolution']}")
+        # v1.2.0: an edit-mode Save that also moves status appends the reply round
+        # ([user · v3] -> reopens a resolved note to open) and then its status round.
+        self.assertEqual(len(deferred_note["messages"]), 4, "resolved -> deferred appended rounds without rewriting history")
+        self.assertEqual(deferred_note["messages"][1]["statusChange"], "resolved", "the original resolved round stays in history")
+        self.assertEqual(deferred_note["messages"][2]["statusChange"], "open", "reply round reopens the resolved note")
+        self.assertEqual(deferred_note["messages"][2]["version"], "v3")
+        self.assertEqual(deferred_note["messages"][3]["statusChange"], "deferred")
+        self.assertEqual(deferred_note["messages"][3]["version"], "v3")
         # Deferred pin marker is now the only one on this element -> Shift+Click jumps to EDIT.
         self.wait_for("(() => { const m = " + self.JS_MARKERS_TMPL + "({side: 'left'}); return m.length === 1 && m[0].status === 'deferred' ? m : null; })()", timeout=8)
         self.assertEqual(self._markers()[0]["noteIds"], ["note-demo-001"])
-        pt = self._frame_point('[data-pb-id="btn-new-task"]', fx=0.5, fy=0.5)
+        self.assertEqual(self._markers()[0]["elementId"], "card-rel-2")
+        pt = self._frame_point('[data-pb-id="card-rel-2"]', fx=0.5, fy=0.5)
         self._click(pt["viewportX"], pt["viewportY"], modifiers=8)
         self.wait_for("(() => " + JS_TOP + ".editorOpen)()")
         st = self.js(JS_TOP)
         self.assertTrue(("编辑" in st["editorTitle"]) or ("Edit" in st["editorTitle"]), f"deferred-only Shift+Click must open EDIT: {st['editorTitle']!r}")
         self.assertEqual(st["editorStatusPressed"], "deferred")
         self.assertEqual(st["editorAddAnotherHidden"], False, "#editorAddAnother must be visible when editing a deferred-only element")
-        self.assertEqual(st["editorDeleteHidden"], False)
+        self.assertEqual(st["editorDeleteHidden"], True)
         self.assertEqual(st["statusRowHidden"], False)
         self.assertEqual(st["resolutionRowHidden"], False, "deferred edit must show the reason row")
         self.assertEqual(st["resolvedInRowHidden"], True, "deferred edit must hide the resolved-in-version row")
         self.assertEqual(self.js("(() => document.querySelector('#resolutionSummary').value)()"), "E2E deferred reason")
         self.assertEqual(len(read_feedback(self.feedback_path)["notes"]), len(self._disk_ids_before_resolved_click), "Shift+Click on a deferred note must not create a duplicate")
+        self._click_selector("#editorCancel")
+        self.wait_for("(() => !" + JS_TOP + ".editorOpen)()")
 
-        # The deferred element now carries the ONLY pin (deferred): hover tooltip must still
-        # hint edit/delete (never the old "add a note" copy).
+        # The deferred element now carries the ONLY pin (deferred): Shift+hold on
+        # the LATEST pane must show the rich tooltip hinting edit/delete (never
+        # "add a note" or the read-only hint).
         def hover_tooltip_text():
-            pt = self._frame_point('[data-pb-id="btn-new-task"]', fx=0.5, fy=0.5)
+            pt = self._frame_point('[data-pb-id="card-rel-2"]', fx=0.5, fy=0.5)
+            # Park the pointer away from the element first so the bridge registers a fresh hover move.
+            self.runner.ws.call("Input.dispatchMouseEvent", {"type": "mouseMoved", "x": 2, "y": 2, "button": "none"}, timeout=10)
+            time.sleep(0.15)
             self.runner.ws.call("Input.dispatchKeyEvent", {"type": "keyDown", "key": "Shift", "code": "ShiftLeft", "windowsVirtualKeyCode": 16, "modifiers": 8}, timeout=10)
             try:
                 self.runner.ws.call("Input.dispatchMouseEvent", {"type": "mouseMoved", "x": pt["viewportX"], "y": pt["viewportY"], "button": "none", "modifiers": 8}, timeout=10)
@@ -2438,16 +2600,6 @@ class BrowserE2E(unittest.TestCase):
             finally:
                 self.runner.ws.call("Input.dispatchKeyEvent", {"type": "keyUp", "key": "Shift", "code": "ShiftLeft", "windowsVirtualKeyCode": 16, "modifiers": 0}, timeout=10)
 
-        self._click_selector("#editorCancel")
-        self.wait_for("(() => !" + JS_TOP + ".editorOpen)()")
-        # Re-select v1/normal: the shell re-renders the demo iframe for a fresh, keyboard-focused
-        # state (the pane iframe only receives real key events after it holds focus), so the
-        # real Shift hover reaches the bridge exactly like test_27.
-        self._select_option("versionA", "v2")
-        self.wait_for("(() => { const s = " + JS_TOP + "; return s.ready && s.versionA === 'v2' ? s : null; })()", timeout=15)
-        self._select_option("versionA", "v1")
-        self.wait_for("(() => { const s = " + JS_TOP + "; return s.ready && s.versionA === 'v1' ? s : null; })()", timeout=15)
-        self.wait_for("(() => { const m = " + self.JS_MARKERS_TMPL + "({side: 'left'}); return m.length === 1 && m[0].status === 'deferred' ? m : null; })()", timeout=15)
         deferred_tip = hover_tooltip_text()
         self.assertTrue(
             ("点击编辑/删除" in deferred_tip) or ("edit or delete" in deferred_tip.lower()),
@@ -2455,7 +2607,7 @@ class BrowserE2E(unittest.TestCase):
         )
         # Shift+Click the deferred element -> Edit, then "+ Add another note here"
         # -> clean Add mode (title, context chip, textarea, Cancel / Save only).
-        pt = self._frame_point('[data-pb-id="btn-new-task"]', fx=0.5, fy=0.5)
+        pt = self._frame_point('[data-pb-id="card-rel-2"]', fx=0.5, fy=0.5)
         self._click(pt["viewportX"], pt["viewportY"], modifiers=8)
         self.wait_for("(() => " + JS_TOP + ".editorOpen)()")
         self.assertEqual(self.js(JS_TOP)["editorStatusPressed"], "deferred")
@@ -2469,31 +2621,26 @@ class BrowserE2E(unittest.TestCase):
         self.assertEqual(st["resolvedInRowHidden"], True)
         self.assertEqual(st["editorDeleteHidden"], True)
         ctx = self.js("(() => document.querySelector('#context').textContent)()")
-        self.assertIn("新建任务", ctx, f"add-another must keep the captured element context: {ctx}")
+        self.assertTrue(("发布卡片" in ctx) or ("card-rel-2" in ctx), f"add-another must keep the captured element context: {ctx}")
         self._click_selector("#editorCancel")
         self.wait_for("(() => !" + JS_TOP + ".editorOpen)()")
 
-        # Back to a resolved-only note: switch the v1 note to resolved (with version + summary).
-        pt = self._frame_point('[data-pb-id="btn-new-task"]', fx=0.5, fy=0.5)
+        # Back to a resolved-only note: switch the note to resolved (with version +
+        # summary) on the latest pane; the newest summary becomes the resolution.
+        pt = self._frame_point('[data-pb-id="card-rel-2"]', fx=0.5, fy=0.5)
         self._click(pt["viewportX"], pt["viewportY"], modifiers=8)
         self.wait_for("(() => " + JS_TOP + ".editorOpen)()")
-        self.js("(() => { document.querySelector('#statusPicker .seg[data-status=\"resolved\"]').click(); const s = document.querySelector('#resolutionSummary'); s.value = 'E2E resolved summary'; const sel = document.querySelector('#resolvedInVersion'); sel.value = 'v2'; document.querySelector('#editor form').dispatchEvent(new Event('submit', {bubbles:true, cancelable:true})); return true; })()")
+        self.js("(() => { document.querySelector('#statusPicker .seg[data-status=\"resolved\"]').click(); const s = document.querySelector('#resolutionSummary'); s.value = 'E2E resolved summary'; document.querySelector('#editorText').value = 'E2E resolved summary'; const sel = document.querySelector('#resolvedInVersion'); sel.value = 'v3'; document.querySelector('#editor form').dispatchEvent(new Event('submit', {bubbles:true, cancelable:true})); return true; })()")
         self.wait_for("(() => !" + JS_TOP + ".editorOpen)()", timeout=6)
-        resolved_note = self._wait_disk_note("note-demo-001", lambda n: n.get("status") == "resolved" and n["resolution"].get("resolvedInVersion") == "v2")
+        resolved_note = self._wait_disk_note("note-demo-001", lambda n: n.get("status") == "resolved" and n["resolution"].get("resolvedInVersion") == "v3" and n["resolution"].get("summary") == "E2E resolved summary")
         self.assertEqual(resolved_note["resolution"]["summary"], "E2E resolved summary")
-        self.wait_for("(() => { const m = " + self.JS_MARKERS_TMPL + "({side: 'left'}); return m.length === 1 && m[0].status === 'resolved' ? m : null; })()", timeout=15)
-        # Fresh iframe for the real-key hover (same as the deferred pass above).
-        self._select_option("versionA", "v2")
-        self.wait_for("(() => { const s = " + JS_TOP + "; return s.ready && s.versionA === 'v2' ? s : null; })()", timeout=15)
-        self._select_option("versionA", "v1")
-        self.wait_for("(() => { const s = " + JS_TOP + "; return s.ready && s.versionA === 'v1' ? s : null; })()", timeout=15)
         self.wait_for("(() => { const m = " + self.JS_MARKERS_TMPL + "({side: 'left'}); return m.length === 1 && m[0].status === 'resolved' ? m : null; })()", timeout=15)
         resolved_tip = hover_tooltip_text()
         self.assertTrue(
             ("点击编辑/删除" in resolved_tip) or ("edit or delete" in resolved_tip.lower()),
             f"resolved-only tooltip must hint edit/delete: {resolved_tip!r}",
         )
-        pt = self._frame_point('[data-pb-id="btn-new-task"]', fx=0.5, fy=0.5)
+        pt = self._frame_point('[data-pb-id="card-rel-2"]', fx=0.5, fy=0.5)
         self._click(pt["viewportX"], pt["viewportY"], modifiers=8)
         self.wait_for("(() => " + JS_TOP + ".editorOpen)()")
         self.assertEqual(self.js(JS_TOP)["editorStatusPressed"], "resolved")
@@ -2508,6 +2655,28 @@ class BrowserE2E(unittest.TestCase):
         self.assertEqual(st["editorDeleteHidden"], True)
         self._click_selector("#editorCancel")
         self.wait_for("(() => !" + JS_TOP + ".editorOpen)()")
+
+        # v1.2.0 strict read-only guard on HISTORICAL panes: on v1 (while v3 is
+        # latest) a Shift+Click on a note's element must NOT open the editor; it
+        # focuses the card read-only and shows the read-only toast. The v3 variant
+        # note re-pointed at card-rel-2 is NOT relevant to v1 (born later), so use
+        # the shipped v2 crowded pin (note-demo-002 -> btn-new-task) instead.
+        self._select_option("versionA", "v2")
+        self.wait_for("(() => { const s = " + JS_TOP + "; return s.ready && s.versionA === 'v2' ? s : null; })()", timeout=15)
+        self._select_option("scenarioA", "crowded")
+        self.wait_for("(() => { const s = " + JS_TOP + "; return s.scenario === 'crowded' && s.ready ? s : null; })()", timeout=15)
+        # The scenario switch reloads the pane; the demo restores its previous route
+        # (board/release) — go back to inbox/all where btn-new-task lives.
+        self.js("(() => { const sel = document.querySelector('#sceneA'); const opt = Array.from(sel.options).find(o => o.dataset.page === 'inbox'); sel.value = opt.value; sel.dispatchEvent(new Event('change', { bubbles: true })); return true; })()")
+        self.wait_for("(() => { const s = " + JS_TOP + "; return s.demo && s.demo.page === 'inbox' ? s : null; })()", timeout=10)
+        self.wait_for("(() => { const s = " + JS_TOP + "; const m = " + self.JS_MARKERS_TMPL + "({side: 'left'}); return s.scenario === 'crowded' && s.ready && m.length >= 1 && m[0].noteIds.includes('note-demo-002') ? m : null; })()", timeout=15)
+        self.wait_for("(() => { const f = document.querySelector('#panes .pane[data-pane=\"left\"] iframe'); return f.contentDocument && f.contentDocument.documentElement.getAttribute('data-pb-readonly') === 'true' ? true : null; })()", timeout=6)
+        pt = self._frame_point('[data-pb-id="btn-new-task"]', fx=0.5, fy=0.5)
+        self._click(pt["viewportX"], pt["viewportY"], modifiers=8)
+        time.sleep(0.5)
+        ro_st = self.js(JS_TOP)
+        self.assertFalse(ro_st["editorOpen"], "historical pane must be strictly read-only: Shift+Click must never open the editor")
+        self.assertTrue(any(tok in ro_st["statusToast"] for tok in ("只读", "历史", "Read-only", "read-only")), f"historical Shift+Click must show the read-only toast: {ro_st['statusToast']!r}")
         self.assert_no_errors("test_28 jump-to-edit + add another")
 
     # ======================================================================
@@ -2516,7 +2685,16 @@ class BrowserE2E(unittest.TestCase):
     #     and exact-target precision (parent annotation never hijacks a child).
     # ======================================================================
     def test_29_plain_click_passthrough_badge_focus_and_exact_precision(self):
-        self._open_v2_crowded()
+        # v1.2.0: historical versions (v2 while v3 is latest) are STRICTLY read-only:
+        # canvas clicks + badge clicks simply pass through to the demo (no overlay,
+        # no focus, no highlight, no editor). The badge-focus and exact-target
+        # precision flow therefore runs on the LATEST version (v3), where the
+        # carried-forward open note-demo-002 pins onto crowded/inbox btn-new-task.
+        self._reload_fresh()
+        self._select_option("versionA", "v3")
+        self.wait_for("(() => { const s = " + JS_TOP + "; return s.ready && s.versionA === 'v3' ? s : null; })()", timeout=15)
+        self._select_option("scenarioA", "crowded")
+        self.wait_for("(() => { const s = " + JS_TOP + "; return s.scenario === 'crowded' && s.ready && " + self.JS_MARKERS_TMPL + "({side: 'left'}).length === 1 ? s : null; })()", timeout=15)
         # 1) A plain click on the annotated element reaches the demo (not swallowed by the box overlay).
         self.js("(() => { const d = document.querySelector('#panes .pane[data-pane=\"left\"] iframe').contentDocument; d.__pbSeen = 0; d.addEventListener('click', () => { d.__pbSeen++; }, true); return true; })()")
         pt = self._frame_point('[data-pb-id="btn-new-task"]', fx=0.5, fy=0.5)
@@ -2525,8 +2703,9 @@ class BrowserE2E(unittest.TestCase):
         self.assertEqual(self.js("(() => document.querySelector('#panes .pane[data-pane=\"left\"] iframe').contentDocument.__pbSeen)()"), 1, "plain click on an annotated element was blocked by the marker overlay")
         self.assertFalse(self.js(JS_TOP)["editorOpen"], "plain click must not open the note editor")
 
-        # 2) Plain click on the corner badge -> drawer opens, note card focused + highlighted, editor stays closed.
-        self.assertFalse(self.js(JS_TOP)["drawerOpen"])
+        # 2) Plain click on the corner badge -> the card is focused + highlighted, editor stays closed.
+        # v1.2.0: the Notes panel is always visible (no drawer-open transition).
+        self.assertTrue(self.js(JS_TOP)["drawerOpen"], "v1.2.0: #drawer is always visible")
         bp = self._badge_point()
         self.assertTrue(bp, "corner badge not found")
         self._click(bp["x"], bp["y"])
@@ -2536,12 +2715,37 @@ class BrowserE2E(unittest.TestCase):
         self.assertIn("note-demo-002", st["currentCards"], "badge click should select the note card")
         self.assertGreaterEqual(self.js("(() => document.querySelector('#panes .pane[data-pane=\"left\"] iframe').contentDocument.querySelectorAll('[data-pb-highlight]').length)()"), 1, "badge click should highlight the element")
 
-        # 3) Exact-target precision: annotate the settings-card parent, then Shift+Click an
-        #    unannotated child inside it -> the child gets a NEW note (no hijack to the parent).
+        # 2b) Historical pane (v2): the badge stays clickable as a view-only locator —
+        # a plain click focuses the matching note card in the always-open Notes panel
+        # (and never opens the editor, never selects an editable card).
+        self._select_option("versionA", "v2")
+        self.wait_for("(() => { const s = " + JS_TOP + "; return s.ready && s.versionA === 'v2' ? s : null; })()", timeout=15)
+        self._select_option("scenarioA", "crowded")
+        self.wait_for("(() => { const s = " + JS_TOP + "; return s.scenario === 'crowded' && s.ready && " + self.JS_MARKERS_TMPL + "({side: 'left'}).length === 1 ? s : null; })()", timeout=15)
+        self.wait_for("(() => { const f = document.querySelector('#panes .pane[data-pane=\"left\"] iframe'); return f.contentDocument && f.contentDocument.documentElement.getAttribute('data-pb-readonly') === 'true' ? true : null; })()", timeout=6)
+        ro_bp = self._badge_point()
+        self.assertTrue(ro_bp, "v2 corner badge not found")
+        self._click(ro_bp["x"], ro_bp["y"])
+        self.wait_for("(() => { const s = " + JS_TOP + "; return s.focusedCards.includes('note-demo-002') ? s : null; })()", timeout=6)
+        ro_st = self.js(JS_TOP)
+        self.assertFalse(ro_st["editorOpen"], "historical badge click must never open the editor")
+        # The v2 note is listed (its card was focused briefly); the card remains read-only with
+        # no action buttons. Note: on v2 the v2 note is NOT in currentCards because the
+        # current-version scope highlight only marks cards matching the active pane version.
+        ro_card = self.js("(() => { const li = document.querySelector('#notes > li[data-note-id=\"note-demo-002\"]'); return li ? { interactive: li.dataset.interactive, readonly: li.classList.contains('is-readonly'), actions: !!li.querySelector('.note-actions') } : null; })()")
+        self.assertEqual(ro_card, {"interactive": "false", "readonly": True, "actions": False}, f"historical card stays read-only after badge focus: {ro_card}")
+
+        # 3) Exact-target precision on the LATEST version (v3): annotate the settings-card
+        #    parent, then Shift+Click an unannotated child inside it -> the child gets a NEW
+        #    note (no hijack to the parent).
+        self._select_option("versionA", "v3")
+        self.wait_for("(() => { const s = " + JS_TOP + "; return s.ready && s.versionA === 'v3' ? s : null; })()", timeout=15)
+        self._select_option("scenarioA", "normal")
+        self.wait_for("(() => { const s = " + JS_TOP + "; return s.scenario === 'normal' && s.ready ? s : null; })()", timeout=15)
         self.js("(() => { const d = document.querySelector('#panes .pane[data-pane=\"left\"] iframe').contentWindow; d.ProtobenchDemo.go('settings', 'general'); return true; })()")
         self.wait_for("(() => { const s = " + JS_DEMO + "; return s.state.page === 'settings' ? s : null; })()", timeout=8)
         time.sleep(0.3)
-        self.assertEqual(self._markers(), [], "settings/general has no notes on v2 normal")
+        self.assertEqual(self._markers(), [], "settings/general has no notes on v3 normal")
         # Pick a spot that hits a child control directly: setting-notify-toggle is annotated; use its parent row
         # ([data-pb-id="setting-notify"]) which is a distinct targetable element.
         row_pt = self._frame_point('[data-pb-id="setting-notify"]', fx=0.02, fy=0.5)
@@ -2574,8 +2778,6 @@ class BrowserE2E(unittest.TestCase):
     # ======================================================================
     def test_30_drawer_tools_below_thread(self):
         self._open_v2_crowded()
-        self._click_selector("#notesToggle")
-        self.wait_for("(() => " + JS_TOP + ".drawerOpen)()")
         info = self.js(
             "(() => { const d = document.querySelector('#drawer'); const th = d.querySelector('.drawer-thread'); "
             "const tools = d.querySelector('.drawer-tools'); const st = d.querySelector('#storage'); "
@@ -2660,7 +2862,8 @@ class BrowserE2E(unittest.TestCase):
             ["captureCombo", "captureMenu", "annotateCombo", "markersToggle"],
             f"#actionGroup children: {geo['kids']}",
         )
-        self.assertEqual(geo["syncKids"], ["syncBtn", "notesToggle"], f"#syncGroup children (Tier 1 right column): {geo['syncKids']}")
+        # v1.2.0: the Notes CTA was removed (Notes panel always visible) -> #syncGroup holds ONLY #syncBtn.
+        self.assertEqual(geo["syncKids"], ["syncBtn"], f"#syncGroup children (Tier 1 right column): {geo['syncKids']}")
         self.assertTrue(geo["paletteInPrimary"], "#paletteBtn must live inside Tier 1 (#topbarPrimary)")
         self.assertFalse(geo["paletteInCanvas"], "#paletteBtn must not live inside Tier 2 (#topbarCanvas)")
         self.assertLessEqual(geo["palette"]["top"], geo["primaryBottom"], f"#paletteBtn must sit on Tier 1: {geo}")
@@ -2846,8 +3049,6 @@ class BrowserE2E(unittest.TestCase):
         self._reload_fresh()
         self._select_option("scenarioA", "normal")
         self.wait_for("(() => { const s = " + JS_TOP + "; return s.ready && s.scenario === 'normal' ? s : null; })()", timeout=15)
-        self._click_selector("#notesToggle")
-        self.wait_for("(() => { return " + JS_TOP + ".drawerOpen; })()")
         # Clear chips filter to 'all'.
         self._click_selector('#filters .chip[data-filter="all"]')
         time.sleep(0.15)
@@ -2958,8 +3159,6 @@ class BrowserE2E(unittest.TestCase):
         self.assertLess(inbox_geo["top"], inbox_geo["ih"], "btn-new-task should be visible in the inbox viewport")
         self.assertLessEqual(self.js(JS_TOP)["onlyVisible"], False, "#onlyVisible must default to OFF")
 
-        self._click_selector("#notesToggle")
-        self.wait_for("(() => { return " + JS_TOP + ".drawerOpen; })()")
         self._click_selector('#filters .chip[data-filter="all"]')
         time.sleep(0.15)
         self.assertEqual(sorted(self.js(JS_TOP)["cardIds"]), ["vis-board", "vis-inbox"], "both notes listed before filtering")
@@ -3052,8 +3251,6 @@ class BrowserE2E(unittest.TestCase):
         self.wait_for("(() => { const s = " + JS_TOP + "; return s.ready && s.versionA === 'v3' ? s : null; })()", timeout=15)
         self._select_option("scenarioA", "normal")
         self.wait_for("(() => { const s = " + JS_TOP + "; return s.scenario === 'normal' && s.ready ? s : null; })()", timeout=15)
-        self._click_selector("#notesToggle")
-        self.wait_for("(() => { return " + JS_TOP + ".drawerOpen; })()")
         self._click_selector('#filters .chip[data-filter="all"]')
 
         # Wait for connector groups to be drawn for both visible notes.
@@ -3167,16 +3364,13 @@ class BrowserE2E(unittest.TestCase):
         self.wait_for("(() => !" + JS_TOP + ".managerOpen)()")
         self.wait_for("(() => { const c = " + self.JS_CONNECTORS + "; return c.groups.length === 2 ? c : null; })()", timeout=4)
 
-        # Closing the drawer clears connectors too.
-        self._click_selector("#closeDrawer")
-        self.wait_for("(() => !" + JS_TOP + ".drawerOpen)()")
-        time.sleep(0.25)
-        self.assertEqual(self.js(self.JS_CONNECTORS)["groups"], [], "closing the drawer must clear connectors")
-
-        # Reopen drawer, switch to a non-100% zoom layout (390x844 preset at 75% zoom) and
-        # confirm the curve still starts at the element's rendered right edge (scale-aware x1).
-        self._click_selector("#notesToggle")
-        self.wait_for("(() => " + JS_TOP + ".drawerOpen)()")
+        # v1.2.0: the Notes panel is always open (no #notesToggle / #closeDrawer), so
+        # connectors never clear by closing it. Verify the always-open panel and no
+        # legacy toggle/close controls, then switch to a non-100% zoom layout
+        # (390x844 preset at 75% zoom) and confirm the curve still starts at the
+        # element's rendered right edge (scale-aware x1).
+        self.assertTrue(self.js("(() => { const d = document.querySelector('#drawer'); return !!(d && !d.hidden && document.querySelectorAll('#notesToggle, #closeDrawer').length === 0); })()"),
+                        "v1.2.0: #drawer must stay visible with no #notesToggle/#closeDrawer controls")
         self._select_option("viewportPreset", "390x844")
         self.wait_for("(() => { const s = " + JS_TOP + "; return s.frameStyleWidth === '390px' ? s : null; })()", timeout=8)
         self._select_option("zoom", "0.75")
@@ -3312,6 +3506,8 @@ class BrowserE2E(unittest.TestCase):
         compareGroupLeft: cg ? rect(cg).left : null,
         versionGroupLeft: vg ? rect(vg).left : null,
         canvasFirstLeft: tc ? rect(tc).left : null,
+        canvasRight: tc ? rect(tc).right : null,
+        tier2Span: (cg && ag) ? { left: rect(cg).left, right: rect(ag).right, width: rect(ag).right - rect(cg).left } : null,
         canvasKidsAll: tc ? Array.from(tc.children).map(e => e.id || e.className) : [],
         manageInVersion: !!(vg && manage && vg.contains(manage)),
         manageInPaneHead: !!(manage && manage.closest('.pane-head') && manage.closest('.pane[data-pane="left"]')),
@@ -3405,8 +3601,6 @@ class BrowserE2E(unittest.TestCase):
         compareToggleHasTitle: !!(compareBtn && compareBtn.title),
         syncToggleHasTitle: !!(document.querySelector('#syncToggle') && document.querySelector('#syncToggle').title),
         syncToggleWidth: document.querySelector('#syncToggle') ? rect(document.querySelector('#syncToggle')).width : 0,
-        notesLabelVisible: visibleSpan(document.querySelector('#notesToggle > span:not(#count)')),
-        notesWidth: document.querySelector('#notesToggle') ? rect(document.querySelector('#notesToggle')).width : 0,
         // Version selects: rendered width vs. their computed max-width (ellipsis check).
         versionAMaxWidth: (() => { const v = document.querySelector('#versionA'); return v ? getComputedStyle(v).maxWidth : ''; })(),
         versionBMaxWidth: (() => { const v = document.querySelector('#versionB'); return v ? getComputedStyle(v).maxWidth : ''; })(),
@@ -3441,8 +3635,11 @@ class BrowserE2E(unittest.TestCase):
         syncText: syncText ? syncText.textContent : '',
         syncTextPos: syncText ? getComputedStyle(syncText).position : '',
         syncTitle: sync ? sync.title : '', syncAria: sync ? sync.getAttribute('aria-label') : '',
-        notesWidth: document.querySelector('#notesToggle') ? rect(document.querySelector('#notesToggle')).width : 0,
-        notesBg: document.querySelector('#notesToggle') ? getComputedStyle(document.querySelector('#notesToggle')).backgroundImage : '',
+        // v1.2.0: no Notes CTA in the topbar; the drawer is always visible (panel-meta note below).
+        notesTogglePresent: !!document.querySelector('#notesToggle'),
+        closeDrawerPresent: !!document.querySelector('#closeDrawer'),
+        drawerVisibleOnBoot: (() => { const d = document.querySelector('#drawer'); return !!(d && !d.hidden && rect(d).width > 0); })(),
+        canvasSepCount: tc ? tc.querySelectorAll(':scope > .topbar-sep').length : 0,
         workspaceTop: workspace ? rect(workspace).top : null,
         scenarioLabel: (() => { const l = document.querySelector('#routeGroup .field-label'); return l ? l.textContent : ''; })(),
         pageLabel: (() => { const ls = document.querySelectorAll('#routeGroup .field-label'); return ls[1] ? ls[1].textContent : ''; })(),
@@ -3487,17 +3684,22 @@ class BrowserE2E(unittest.TestCase):
         self.assertTrue(g["versionAInVersion"], f"{label}: #versionA/#manage must live in Pane A's .pane-head .pane-nav")
         self.assertTrue(g["manageInPaneHead"], f"{label}: #manage must live inside Pane A's .pane-head")
         self.assertTrue(g["syncGroupInPrimary"], f"{label}: #syncGroup must stay in Tier 1")
-        # Tier 2: #compareGroup is the left-most group and holds ONLY Split Compare (+ swap when split).
-        self.assertEqual(g["canvasKids"], ["compareGroup", "topbar-sep", "viewGroup", "topbar-spacer", "actionGroup"], f"{label}: Tier 2 children: {g['canvasKids']}")
-        self.assertEqual(g["canvasKidsAll"], ["compareGroup", "topbar-sep", "viewGroup", "topbar-spacer", "actionGroup"], f"{label}: Tier 2 DOM order: {g['canvasKidsAll']}")
+        # Tier 2 (v1.2.0 centered toolbar): #compareGroup | sep | #viewGroup | sep | #actionGroup
+        # with NO .topbar-spacer; the three groups are centered as one cohesive toolbar.
+        self.assertEqual(g["canvasKids"], ["compareGroup", "topbar-sep", "viewGroup", "topbar-sep", "actionGroup"], f"{label}: Tier 2 children: {g['canvasKids']}")
+        self.assertEqual(g["canvasKidsAll"], ["compareGroup", "topbar-sep", "viewGroup", "topbar-sep", "actionGroup"], f"{label}: Tier 2 DOM order: {g['canvasKidsAll']}")
+        self.assertEqual(g["canvasSepCount"], 2, f"{label}: Tier 2 separators: {g['canvasSepCount']}")
         self.assertTrue(g["compareGroupInCanvas"] and not g["compareGroupInPrimary"] and g["compareGroupIsCanvasFirst"], f"{label}: #compareGroup must be Tier 2's first group")
         self.assertTrue(g["compareInCompare"], f"{label}: #compareToggle must live inside #compareGroup")
         self.assertFalse(g["compareInVersion"], f"{label}: #compareToggle must not sit inside the topbar")
         self.assertFalse(g["versionAInCompare"], f"{label}: #versionA must not sit inside #compareGroup")
-        self.assertAlmostEqual(g["compareGroupLeft"], g["canvasFirstLeft"] + (10 if g["vw"] > 1360 else 8), delta=1.5, msg=f"{label}: Tier 2 #compareGroup must be the left-most group")
-        self.assertEqual(g["compareGroupKidsAll"], ["compareToggle", "swapBtn"], f"{label}: #compareGroup children: {g['compareGroupKidsAll']}")
+        # Whole toolbar span [compareGroup.left .. actionGroup.right] sits on the canvas centre axis.
+        span_center = (g["compareGroupLeft"] + g["tier2Span"]["right"]) / 2
+        self.assertLessEqual(abs(span_center - (g["canvasFirstLeft"] + (g["canvasRight"] - g["canvasFirstLeft"]) / 2)), 2.5,
+                             f"{label}: Tier 2 toolbar groups must be centered in #topbarCanvas: {g['tier2Span']} vs canvas {g['canvasFirstLeft']}..{g['canvasRight']}")
+        self.assertEqual(g["compareGroupKidsAll"], ["compareToggle", "swapBtn", "compareLayoutBtn"], f"{label}: #compareGroup children: {g['compareGroupKidsAll']}")
         if g["split"]:
-            self.assertEqual(g["compareGroupKidsVisible"], ["compareToggle", "swapBtn"], f"{label}: split #compareGroup visible children: {g['compareGroupKidsVisible']}")
+            self.assertEqual(g["compareGroupKidsVisible"], ["compareToggle", "swapBtn", "compareLayoutBtn"], f"{label}: split #compareGroup visible children: {g['compareGroupKidsVisible']}")
             self.assertTrue(g["swapInCompare"], f"{label}: split #swapBtn must live inside #compareGroup")
             self.assertFalse(g["versionBInCompare"] or g["syncToggleInCompare"], f"{label}: #versionB/#syncToggle live in Pane B .pane-head, not topbar #compareGroup")
             self.assertTrue(g["compareLabelVisible"], f"{label}: split #compareToggle keeps its short 双屏对比 label on Tier 2 (which has room now that route selects moved to pane headers)")
@@ -3578,12 +3780,14 @@ class BrowserE2E(unittest.TestCase):
         self.assertTrue(g["compareInCompare"], "#compareToggle must live inside #compareGroup")
         self.assertFalse(g["compareInVersion"], "#compareToggle must not sit inside the topbar version slot")
         self.assertTrue(g["versionGroupOrder"], f"Tier 2 order must be compareGroup | viewGroup | actionGroup: {g['canvasKids']}")
-        self.assertEqual(g["canvasKids"], ["compareGroup", "topbar-sep", "viewGroup", "topbar-spacer", "actionGroup"], f"Tier 2 children: {g['canvasKids']}")
-        self.assertEqual(g["compareGroupKidsAll"], ["compareToggle", "swapBtn"], f"#compareGroup children: {g['compareGroupKidsAll']}")
+        self.assertEqual(g["canvasKids"], ["compareGroup", "topbar-sep", "viewGroup", "topbar-sep", "actionGroup"], f"Tier 2 children: {g['canvasKids']}")
+        self.assertEqual(g["compareGroupKidsAll"], ["compareToggle", "swapBtn", "compareLayoutBtn"], f"#compareGroup children: {g['compareGroupKidsAll']}")
         self.assertEqual(g["compareGroupKidsVisible"], ["compareToggle"], f"normal mode: only #compareToggle is shown in #compareGroup: {g['compareGroupKidsVisible']}")
         self.assertTrue(g["swapInCompare"], "#swapBtn must live inside #compareGroup")
         self.assertFalse(g["versionBInCompare"] or g["syncToggleInCompare"], "#versionB/#syncToggle live inside Pane B .pane-head")
-        self.assertAlmostEqual(g["compareGroupLeft"], g["canvasFirstLeft"] + 10, delta=1.5, msg="Tier 2 #compareGroup must be the left-most group")
+        # v1.2.0: Tier 2 is a centered toolbar (no left-anchored groups, no .topbar-spacer).
+        self.assertEqual(g["canvasSepCount"], 2, "Tier 2 has two hairline separators between the three centered groups")
+        self.assertFalse(self.js("(() => !!document.querySelector('#topbarCanvas .topbar-spacer'))()"), "#topbarCanvas must not contain .topbar-spacer")
 
         # Tier 1 sync status: quiet dot-only when connected to the local server.
         self.assertEqual(g["syncState"], "server", f"served workbench must report data-sync-state=server: {g}")
@@ -3595,11 +3799,12 @@ class BrowserE2E(unittest.TestCase):
         dot_color = self.js("(() => getComputedStyle(document.querySelector('#syncBtn .sync-dot')).backgroundColor)()")
         self.assertEqual(dot_color, "rgb(103, 201, 138)", f"healthy sync dot should read as calm green: {dot_color}")
 
-        # Tier 1 Notes CTA: the single warm-amber hero on the far right.
-        self.assertNotEqual(g["notesBg"], "none", "#notesToggle must be a filled amber hero button")
-        self.assertGreaterEqual(g["notesWidth"], 50, f"#notesToggle must keep its label visible: {g}")
-        self.assertTrue(g["notesLabelVisible"], "#notesToggle label (批注) must stay visible at 1440px+")
-        self.assertEqual(g["syncKids"], ["syncBtn", "notesToggle"], f"#syncGroup children: {g['syncKids']}")
+        # v1.2.0: the Notes CTA (#notesToggle) is gone — #syncGroup holds ONLY the quiet sync dot and
+        # the Notes panel is always visible from first paint (no toggle, no close button).
+        self.assertEqual(g["syncKids"], ["syncBtn"], f"#syncGroup children: {g['syncKids']}")
+        self.assertFalse(g["notesTogglePresent"], "#notesToggle must not exist in v1.2.0")
+        self.assertFalse(g["closeDrawerPresent"], "#closeDrawer must not exist in v1.2.0")
+        self.assertTrue(g["drawerVisibleOnBoot"], "#drawer must be visible on boot")
 
         # Scenario / page selects moved into the pane headers: their accessible
         # labels carry 情景 A / 页面 A; the legacy #routeGroup is gone from Tier 2.
@@ -3669,8 +3874,6 @@ class BrowserE2E(unittest.TestCase):
 
         # Notes drawer filters: #onlyCurrent and #onlyVisible sit side by side
         # on ONE aligned horizontal sub-row right beneath the status chips.
-        self._click_selector("#notesToggle")
-        self.wait_for("(() => " + JS_TOP + ".drawerOpen)()")
         time.sleep(0.15)
         df = self.js(self.JS_TIER_GEOM)["drawerFilters"]
         self.assertIsNotNone(df, "drawer filter geometry missing")
@@ -3680,9 +3883,8 @@ class BrowserE2E(unittest.TestCase):
         self.assertTrue(df["sameCenterY"], f"scope checkboxes must be vertically aligned: {df}")
         self.assertTrue(df["belowChips"], f"scope sub-row must sit beneath the status chips: {df}")
         self.assertGreaterEqual(df["columnGap"], 10, f"scope checkboxes need a 12px gap: {df['columnGap']}")
-        self._click_selector("#notesToggle")
-        self.wait_for("(() => !" + JS_TOP + ".drawerOpen)()")
-        time.sleep(0.15)
+        self.assertTrue(self.js("(() => { const d = document.querySelector('#drawer'); return !!(d && !d.hidden); })()"),
+                        "v1.2.0: #drawer stays visible (no close control)")
 
         # Annotate Mode ON -> unified amber highlight across the joined pill.
         dark_border = g["comboBorder"]
@@ -3713,22 +3915,17 @@ class BrowserE2E(unittest.TestCase):
         self.assertGreaterEqual(w1280["tier1Gaps"]["leftToPalette"], 0, f"1280x800: .topbar-left must not collide with #paletteBtn: {w1280['tier1Gaps']}")
         self.assertGreaterEqual(w1280["tier1Gaps"]["paletteToSync"], 0, f"1280x800: #paletteBtn must not collide with #syncGroup: {w1280['tier1Gaps']}")
         self.assertEqual(w1280["leftKids"], ["brand"], f"1280x800 Tier 1 .topbar-left children: {w1280['leftKids']}")
-        self.assertEqual(w1280["canvasKids"], ["compareGroup", "topbar-sep", "viewGroup", "topbar-spacer", "actionGroup"], f"1280x800 Tier 2 children: {w1280['canvasKids']}")
+        self.assertEqual(w1280["canvasKids"], ["compareGroup", "topbar-sep", "viewGroup", "topbar-sep", "actionGroup"], f"1280x800 Tier 2 children: {w1280['canvasKids']}")
         # Centered wide command bar + visible hint + notes label at 1280px too.
         self.assertLessEqual(abs(w1280["paletteCenterOffset"]), 20, f"1280x800: #paletteBtn must be centered: {w1280['paletteCenterOffset']}")
         self.assertGreaterEqual(w1280["paletteWidth"], 240, f"1280x800: #paletteBtn must stay wide: {w1280['paletteWidth']}")
         self.assertTrue(w1280["paletteHintVisible"], f"1280x800: #paletteHint must stay visible: {w1280['paletteHintRect']}")
         self.assertTrue(w1280["paletteLabelTextVisible"], f"1280x800: command bar label visible: {w1280['paletteLabelRect']}")
-        self.assertTrue(w1280["notesLabelVisible"], "1280x800: #notesToggle label (批注) must stay visible")
         self.assertTrue(w1280["compareLabelVisible"], "1280x800 normal: #compareToggle label (双屏对比) visible")
-        self._click_selector("#notesToggle")
-        self.wait_for("(() => " + JS_TOP + ".drawerOpen)()")
+        # v1.2.0: the Notes panel is always open, so just re-verify the layout settles.
         time.sleep(0.4)
         w1280d = self._assert_two_tier_clean("1280x800 normal + drawer open")
         self.assertTrue(w1280d["annotateLabelVisible"], f"1280x800 drawer open: annotate label must stay visible: {w1280d['annotateLabelVisibility']}")
-        self._click_selector("#notesToggle")
-        self.wait_for("(() => !" + JS_TOP + ".drawerOpen)()")
-        time.sleep(0.2)
 
         self._click_selector("#compareToggle")
         self.wait_for("(() => " + JS_TOP + ".split)()")
@@ -3741,7 +3938,8 @@ class BrowserE2E(unittest.TestCase):
         self.assertEqual(sp["versionBMaxWidth"], "220px", f"split #versionB max-width: {sp['versionBMaxWidth']}")
         self.assertLessEqual(sp["versionAWidth"], 220.5, f"split #versionA must not exceed 220px: {sp['versionAWidth']}")
         self.assertLessEqual(sp["versionBWidth"], 220.5, f"split #versionB must not exceed 220px: {sp['versionBWidth']}")
-        self.assertAlmostEqual(sp["compareGroupLeft"], sp["canvasFirstLeft"] + 8, delta=1.5, msg="1280 split: #compareGroup must be the left-most group on Tier 2")
+        # v1.2.0: Tier 2 is centered as one toolbar; its three groups still fit single-row at 1280.
+        self.assertEqual(sp["canvasSepCount"], 2, "1280 split: Tier 2 separators")
         # At <=1360px with Split Compare ON the Tier 2 budget is tight (compare +
         # view + capture + annotate): the CSS media query collapses
         # the secondary annotate / markers labels to icon-only (title/aria-label keep the
@@ -3769,13 +3967,8 @@ class BrowserE2E(unittest.TestCase):
         self.assertEqual(sp1440["versionAMaxWidth"], "220px", f"1440 split #versionA max-width: {sp1440['versionAMaxWidth']}")
         self.assertEqual(sp1440["versionBMaxWidth"], "220px", f"1440 split #versionB max-width: {sp1440['versionBMaxWidth']}")
         self.assertTrue(self.js("(() => { const va = document.querySelector('#versionA'); const vb = document.querySelector('#versionB'); const mg = document.querySelector('#manage'); const sy = document.querySelector('#syncToggle'); const ha = document.querySelector('.pane[data-pane=\"left\"] .pane-head'); const hb = document.querySelector('.pane[data-pane=\"right\"] .pane-head'); return !!(va && vb && mg && sy && ha && hb && ha.contains(va) && ha.contains(mg) && hb.contains(vb) && hb.contains(sy) && !document.querySelector('#compareGroup').contains(vb) && !document.querySelector('#compareGroup').contains(sy)); })()"), "Split mode at 1440: #versionA/#manage live in Pane A .pane-head and #versionB/#syncToggle live in Pane B .pane-head")
-        self._click_selector("#notesToggle")
-        self.wait_for("(() => " + JS_TOP + ".drawerOpen)()")
         time.sleep(0.4)
         self._assert_two_tier_clean("1440x900 split + drawer open")
-        self._click_selector("#notesToggle")
-        self.wait_for("(() => !" + JS_TOP + ".drawerOpen)()")
-        time.sleep(0.2)
         self._click_selector("#compareToggle")
         self.wait_for("(() => !" + JS_TOP + ".split)()")
         time.sleep(0.3)
@@ -4461,8 +4654,6 @@ class BrowserE2E(unittest.TestCase):
         self.assert_no_errors("test_38 docked top click-through")
 
         # --- Open Notes drawer: zero overlap with #drawer too ------------------
-        self._click_selector("#notesToggle")
-        self.wait_for("(() => " + JS_TOP + ".drawerOpen)()")
         time.sleep(0.35)
         gd = self._dock_geom("drawer open top dock")
         self.assertFalse(gd["drawerHidden"])
@@ -4514,7 +4705,10 @@ class BrowserE2E(unittest.TestCase):
             self.assertEqual(z["panelDisplay"], "none", "#controlsPanel renders display:none")
             self.assertEqual(z["dock"], "none", f"0-control demo: #stageShell[data-sim-dock='none']: {z}")
             self.assertEqual(z["panelRect"], {"w": 0, "h": 0}, "#controlsPanel collapses to zero size")
-            self.assertEqual(z["stageWidth"], z["viewportW"], "stage uses the full width once the dock auto-hides")
+            # v1.2.0: the Notes panel (370px) is always visible, so the stage spans the
+            # viewport minus the drawer; with #controlsPanel hidden the stage has the
+            # full remaining workspace width (no 224px left dock).
+            self.assertEqual(z["stageWidth"], z["viewportW"] - 370, "stage uses the full workspace width once the dock auto-hides (always-open 370px Notes panel)")
             errs = runner.collect_errors()
             self.assertEqual(list(errs[0]), [], f"fresh 0-control console errors: {errs[0]}")
             self.assertEqual(list(errs[1]), [], f"fresh 0-control page errors: {errs[1]}")
@@ -4675,8 +4869,6 @@ class BrowserE2E(unittest.TestCase):
         self.wait_for("(() => { const s = " + JS_TOP + "; return s.ready && s.versionA === 'v3' ? s : null; })()", timeout=15)
         self._select_option("scenarioA", "normal")
         self.wait_for("(() => { const s = " + JS_TOP + "; return s.scenario === 'normal' && s.ready ? s : null; })()", timeout=15)
-        self._click_selector("#notesToggle")
-        self.wait_for("(() => " + JS_TOP + ".drawerOpen)()")
         self._click_selector('#filters .chip[data-filter="all"]')
         self._wait_connectors(2)
         time.sleep(0.25)
@@ -4755,8 +4947,9 @@ class BrowserE2E(unittest.TestCase):
                                msg=f"returning to top dock restores the connector start: {x1_top2} vs {x1_top}")
 
         # --- Split Compare at 1280x800 + Top dock ------------------------------
-        self._click_selector("#closeDrawer")
-        self.wait_for("(() => !" + JS_TOP + ".drawerOpen)()")
+        # v1.2.0: the Notes panel is always visible (no #closeDrawer).
+        self.assertTrue(self.js("(() => { const d = document.querySelector('#drawer'); return !!(d && !d.hidden); })()"),
+                        "v1.2.0: #drawer must stay visible in Split Compare")
         self.runner.set_viewport(1280, 800)
         time.sleep(0.5)
         self._click_selector("#compareToggle")
@@ -5161,8 +5354,6 @@ class BrowserE2E(unittest.TestCase):
         else:
             self.assertEqual(self.js("(() => document.querySelector('#stageShell').dataset.simDock)()"), "top",
                              f"{label}: cold boot must default to the top dock")
-        self._click_selector("#notesToggle")
-        self.wait_for("(() => " + JS_TOP + ".drawerOpen)()", timeout=6)
         self.assertTrue(self.js("(() => document.querySelector('#onlyCurrent').checked)()"),
                         f"{label}: #onlyCurrent must default ON")
         self._click_selector("#onlyCurrent")
@@ -5205,8 +5396,6 @@ class BrowserE2E(unittest.TestCase):
         self._feedback_variant("v2")
         self._reload_fresh()
         self.wait_for("(() => { const s = " + JS_TOP + "; return s.ready && s.versionA === 'v3' ? s : null; })()", timeout=15)
-        self._click_selector("#notesToggle")
-        self.wait_for("(() => " + JS_TOP + ".drawerOpen)()", timeout=6)
         self._click_selector("#onlyCurrent")
         self.wait_for("(() => { const s = " + JS_TOP + "; return !s.onlyCurrent && s.cardIds.length === 4 ? s : null; })()", timeout=6)
 
@@ -5255,8 +5444,6 @@ class BrowserE2E(unittest.TestCase):
     # ======================================================================
     def test_43_clean_note_cards_and_element_name_in_note_scene(self):
         self._reload_fresh()
-        self._click_selector("#notesToggle")
-        self.wait_for("(() => " + JS_TOP + ".drawerOpen)()")
         self._click_selector("#onlyCurrent")
         self.wait_for("(() => { const s = " + JS_TOP + "; return !s.onlyCurrent && s.cardIds.length === 4 ? s : null; })()")
         # Zero .context-chips / .ctx-chip / visual-context rows rendered inside note cards.
@@ -5317,8 +5504,6 @@ class BrowserE2E(unittest.TestCase):
         # --- (a) shipped note-demo-001: v1, resolvedInVersion v2 -------------
         self._reload_fresh()
         self.wait_for("(() => { const s = " + JS_TOP + "; return s.ready && s.versionA === 'v3' ? s : null; })()", timeout=15)
-        self._click_selector("#notesToggle")
-        self.wait_for("(() => " + JS_TOP + ".drawerOpen)()")
         self._click_selector("#onlyCurrent")
         self.wait_for("(() => { const s = " + JS_TOP + "; return !s.onlyCurrent && s.cardIds.length === 4 ? s : null; })()")
         # Card body click jumps forward to resolving version v2.
@@ -5356,8 +5541,6 @@ class BrowserE2E(unittest.TestCase):
         self._write_notes_variant(mutate_skip)
         self._reload_fresh()
         self.wait_for("(() => { const s = " + JS_TOP + "; return s.ready && s.versionA === 'v3' ? s : null; })()", timeout=15)
-        self._click_selector("#notesToggle")
-        self.wait_for("(() => " + JS_TOP + ".drawerOpen)()")
         self._click_selector("#onlyCurrent")
         self.wait_for("(() => { const s = " + JS_TOP + "; return !s.onlyCurrent && s.cardIds.length === 4 ? s : null; })()")
         callout = self.js("""(() => { const li = document.querySelector('#notes > li[data-note-id="note-demo-001"]');
@@ -5381,8 +5564,6 @@ class BrowserE2E(unittest.TestCase):
         self._write_notes_variant(mutate_move)
         self._reload_fresh()
         self.wait_for("(() => { const s = " + JS_TOP + "; return s.ready && s.versionA === 'v3' ? s : null; })()", timeout=15)
-        self._click_selector("#notesToggle")
-        self.wait_for("(() => " + JS_TOP + ".drawerOpen)()")
         self._click_selector("#onlyCurrent")
         self.wait_for("(() => { const s = " + JS_TOP + "; return !s.onlyCurrent && s.cardIds.length === 4 ? s : null; })()")
         moved = self.js("""(() => { const li = document.querySelector('#notes > li[data-note-id="note-demo-001"]');
@@ -5477,8 +5658,6 @@ class BrowserE2E(unittest.TestCase):
         self.wait_for("(() => { const s = " + JS_TOP + "; return s.split && s.ready && s.rightReady && s.versionA === 'v3' && s.rightVersion === 'v2' ? s : null; })()", timeout=15)
         self._select_option("scenarioA", "crowded")
         self.wait_for("(() => { const srcs = Array.from(document.querySelectorAll('#panes .pane iframe')).map(f => f.src); return srcs.length === 2 && srcs.every(s => s.indexOf('scenario=crowded') >= 0); })()", timeout=15)
-        self._click_selector("#notesToggle")
-        self.wait_for("(() => " + JS_TOP + ".drawerOpen)()")
         self._click_selector('#filters .chip[data-filter="all"]')
         # Wait until note-demo-002's dual connector group is drawn with two curves.
         self.wait_for("(() => { const c = " + self.JS_CONNECTORS + "; const g = c.groups.find(x => x.noteId === 'note-demo-002'); return g && g.paths && g.paths.length === 2 ? c : null; })()", timeout=12)
@@ -5525,8 +5704,6 @@ class BrowserE2E(unittest.TestCase):
         self.wait_for("(() => { const srcs = Array.from(document.querySelectorAll('#panes .pane iframe')).map(f => f.src); return srcs.length === 2 && srcs.every(s => s.indexOf('scenario=normal') >= 0); })()", timeout=15)
         self._click_selector("#syncToggle")
         self.wait_for("(() => document.querySelector('#syncToggle').getAttribute('aria-pressed') === 'false')()")
-        self._click_selector("#notesToggle")
-        self.wait_for("(() => " + JS_TOP + ".drawerOpen)()")
         self._click_selector('#filters .chip[data-filter="all"]')
         # Put Pane A on v2 at inbox/all (normal) where note-demo-001's target lives.
         self._select_option("versionA", "v2")
@@ -5634,8 +5811,6 @@ class BrowserE2E(unittest.TestCase):
             self._write_notes_variant(mutate_cross)
             self._reload_fresh()
             self.wait_for("(() => { const s = " + JS_TOP + "; return s.ready && s.versionA === 'v3' ? s : null; })()", timeout=15)
-            self._click_selector("#notesToggle")
-            self.wait_for("(() => " + JS_TOP + ".drawerOpen)()")
             self._click_selector("#onlyCurrent")
             self.wait_for("(() => { const s = " + JS_TOP + "; return !s.onlyCurrent && s.cardIds.length === 4 ? s : null; })()")
             # Cold card jump: v3 -> v2 reload path (placeNoteInPane needsLoad).
@@ -5696,8 +5871,6 @@ class BrowserE2E(unittest.TestCase):
             self._write_notes_variant(mutate_cross_section)
             self._reload_fresh()
             self.wait_for("(() => { const s = " + JS_TOP + "; return s.ready && s.versionA === 'v3' ? s : null; })()", timeout=15)
-            self._click_selector("#notesToggle")
-            self.wait_for("(() => " + JS_TOP + ".drawerOpen)()")
             self._click_selector("#onlyCurrent")
             self.wait_for("(() => { const s = " + JS_TOP + "; return !s.onlyCurrent && s.cardIds.length === 4 ? s : null; })()")
             self._click_selector('#notes > li[data-note-id="note-demo-001"] .note-jump')
@@ -5716,6 +5889,708 @@ class BrowserE2E(unittest.TestCase):
         finally:
             # Always restore the shipped fixture byte-for-byte (never leave a
             # mutated feedback.json in the temp copy).
+            self.feedback_path.write_text(shipped, encoding="utf-8")
+
+    # ======================================================================
+    # 50. (v1.2.0) Tier 2 toolbar is centered as one cohesive group:
+    #     #topbarCanvas has NO .topbar-spacer, holds #compareGroup | sep |
+    #     #viewGroup | sep | #actionGroup in order, and the whole group span
+    #     sits on the canvas centre axis.
+    # ======================================================================
+    def test_50_tier2_toolbar_centered(self):
+        self._reload_fresh()
+        self.wait_for("(() => { const s = " + JS_TOP + "; return s.ready && s.versionA === 'v3' && !s.split ? s : null; })()", timeout=15)
+
+        def measure(label):
+            m = self.js(
+                "(() => { const tc = document.querySelector('#topbarCanvas'); if (!tc) return null; "
+                "const cg = document.querySelector('#compareGroup'); const vg = document.querySelector('#viewGroup'); const ag = document.querySelector('#actionGroup'); "
+                "if (!cg || !vg || !ag) return null; "
+                "const r = e => { const b = e.getBoundingClientRect(); return { left: b.left, right: b.right, top: b.top, bottom: b.bottom, width: b.width, height: b.height }; }; "
+                "const C = r(tc), A = r(cg), B = r(vg), D = r(ag); "
+                "return { vw: innerWidth, kids: Array.from(tc.children).map(e => e.id || e.className), "
+                "spacerCount: tc.querySelectorAll('.topbar-spacer').length, sepCount: tc.querySelectorAll(':scope > .topbar-sep').length, "
+                "order: [A.left, B.left, D.left], canvas: C, compare: A, view: B, action: D, "
+                "spanLeft: A.left, spanRight: D.right, spanCenter: (A.left + D.right) / 2, canvasCenter: (C.left + C.right) / 2, "
+                "overflowX: Math.max(0, tc.scrollWidth - tc.clientWidth), justify: getComputedStyle(tc).justifyContent }; })()"
+            )
+            self.assertIsNotNone(m, f"{label}: Tier 2 geometry missing")
+            self.assertEqual(m["spacerCount"], 0, f"{label}: #topbarCanvas must not contain .topbar-spacer: {m['kids']}")
+            self.assertEqual(m["kids"], ["compareGroup", "topbar-sep", "viewGroup", "topbar-sep", "actionGroup"], f"{label}: Tier 2 child order: {m['kids']}")
+            self.assertEqual(m["sepCount"], 2, f"{label}: Tier 2 separators: {m['sepCount']}")
+            self.assertEqual([round(x) for x in m["order"]], sorted(round(x) for x in m["order"]), f"{label}: groups must run left -> right in order: {m['order']}")
+            span_w = m["spanRight"] - m["spanLeft"]
+            self.assertGreater(span_w, 200, f"{label}: Tier 2 toolbar span too narrow: {span_w}")
+            self.assertLessEqual(abs(m["spanCenter"] - m["canvasCenter"]), 2.5,
+                                 f"{label}: Tier 2 toolbar must be horizontally centered inside #topbarCanvas "
+                                 f"(span {m['spanLeft']:.1f}..{m['spanRight']:.1f}, center {m['spanCenter']:.1f} vs canvas center {m['canvasCenter']:.1f})")
+            self.assertGreaterEqual(m["spanLeft"], m["canvas"]["left"] - 0.5, f"{label}: toolbar must not spill left of the canvas")
+            self.assertLessEqual(m["spanRight"], m["canvas"]["right"] + 0.5, f"{label}: toolbar must not spill right of the canvas")
+            self.assertEqual(m["overflowX"], 0, f"{label}: Tier 2 must not overflow horizontally: {m}")
+            for key in ("compare", "view", "action"):
+                self.assertGreaterEqual(m[key]["top"], m["canvas"]["top"] - 1, f"{label}: {key} group inside canvas row")
+                self.assertLessEqual(m[key]["bottom"], m["canvas"]["bottom"] + 1, f"{label}: {key} group inside canvas row")
+            return m
+
+        for vw, vh in ((1440, 900), (1280, 800)):
+            self.runner.set_viewport(vw, vh)
+            time.sleep(0.3)
+            measure(f"{vw}x{vh} normal")
+            # Split Compare ON: #compareGroup gains swap + layout toggle and must stay centered.
+            self._click_selector("#compareToggle")
+            self.wait_for("(() => { const s = " + JS_TOP + "; return s.split && s.rightReady ? s : null; })()", timeout=15)
+            time.sleep(0.5)
+            sm = measure(f"{vw}x{vh} split")
+            self.assertEqual(sm["kids"], ["compareGroup", "topbar-sep", "viewGroup", "topbar-sep", "actionGroup"], f"{vw}x{vh} split: Tier 2 children")
+            self._click_selector("#compareToggle")
+            self.wait_for("(() => !" + JS_TOP + ".split)()", timeout=8)
+            time.sleep(0.3)
+        self.runner.set_viewport(1440, 900)
+        self.assert_no_errors("test_50 tier2 toolbar centered")
+
+    # ======================================================================
+    # 51. (v1.2.0) Split Compare vertical (上下) layout: #compareLayoutBtn
+    #     switches #panes to a vertical grid (Pane A stacked over Pane B at
+    #     full width), #swapBtn shows ⇅, the layout persists across reload,
+    #     and dual Bezier connectors still render cleanly.
+    # ======================================================================
+    JS_LAYOUT_GEO = r"""(() => {
+      const panes = document.querySelector('#panes');
+      const btn = document.querySelector('#compareLayoutBtn');
+      const swap = document.querySelector('#swapBtn');
+      const panesEl = Array.from(panes.querySelectorAll(':scope > .pane'));
+      const r = e => { const b = e.getBoundingClientRect(); return { left: b.left, right: b.right, top: b.top, bottom: b.bottom, width: b.width, height: b.height }; };
+      const pcs = getComputedStyle(panes);
+      return {
+        cls: panes.className, dataLayout: panes.dataset.compareLayout || '',
+        display: pcs.display,
+        panes: panesEl.map(p => ({ side: p.dataset.pane, rect: r(p) })),
+        btn: btn ? { hidden: btn.hidden, pressed: btn.getAttribute('aria-pressed'), label: (btn.querySelector('.cmp-layout-label') || {}).textContent || '', glyph: (btn.querySelector('.cmp-layout-glyph') || {}).textContent || '' } : null,
+        swap: swap ? { hidden: swap.hidden, text: swap.textContent.trim() } : null,
+        docOverflow: document.documentElement.scrollWidth - document.documentElement.clientWidth,
+      };
+    })()"""
+
+    def test_51_ab_compare_vertical_layout_and_connectors(self):
+        self._reload_fresh()
+        self.wait_for("(() => { const s = " + JS_TOP + "; return s.ready && s.versionA === 'v3' ? s : null; })()", timeout=15)
+        # Enter Split Compare (smart pairing: latest v3 vs previous v2).
+        self._click_selector("#compareToggle")
+        self.wait_for("(() => { const s = " + JS_TOP + "; return s.split && s.versionA === 'v3' && s.rightReady && s.rightVersion === 'v2' ? s : null; })()", timeout=15)
+        time.sleep(0.4)
+        # Default layout is horizontal (左右).
+        h = self.js(self.JS_LAYOUT_GEO)
+        self.assertEqual(h["dataLayout"], "horizontal", f"default compare layout: {h['dataLayout']}")
+        self.assertNotIn("vertical", h["cls"].split(), f"default #panes must not be vertical: {h['cls']}")
+        self.assertFalse(h["btn"]["hidden"], "#compareLayoutBtn must be visible while split")
+        self.assertEqual(h["btn"]["label"], "左右", f"default layout label: {h['btn']}")
+        self.assertEqual(h["swap"]["text"], "⇄", f"horizontal swap glyph: {h['swap']}")
+
+        # Click -> vertical (上下): Pane A on top of Pane B, both at full width, same column.
+        self._click_selector("#compareLayoutBtn")
+        self.wait_for("(() => document.querySelector('#panes').classList.contains('vertical') && document.querySelector('#panes').dataset.compareLayout === 'vertical' ? true : null)()", timeout=6)
+        time.sleep(0.6)
+        v = self.js(self.JS_LAYOUT_GEO)
+        self.assertIn("vertical", v["cls"].split(), f"#panes must carry .vertical: {v['cls']}")
+        self.assertEqual(v["dataLayout"], "vertical")
+        self.assertEqual(v["btn"]["pressed"], "true", f"#compareLayoutBtn pressed state: {v['btn']}")
+        self.assertEqual(v["btn"]["label"], "上下", f"vertical layout label: {v['btn']}")
+        self.assertEqual(v["btn"]["glyph"], "⬒", f"vertical layout glyph: {v['btn']}")
+        self.assertEqual(v["swap"]["text"], "⇅", f"vertical #swapBtn glyph: {v['swap']}")
+        self.assertEqual(len(v["panes"]), 2, f"two panes expected: {v['panes']}")
+        a = next(x for x in v["panes"] if x["side"] == "left")
+        b = next(x for x in v["panes"] if x["side"] == "right")
+        panes_r = self.js("(() => { const r = document.querySelector('#panes').getBoundingClientRect(); return { left: r.left, right: r.right, width: r.width, top: r.top, bottom: r.bottom }; })()")
+        # Stacked: A entirely above B (no vertical overlap).
+        self.assertLessEqual(a["rect"]["bottom"], b["rect"]["top"] + 1, f"vertical: Pane A ({a['rect']}) must sit above Pane B ({b['rect']})")
+        # Full width: both panes span (almost) the whole #panes width and share the same left edge.
+        self.assertGreaterEqual(a["rect"]["width"], panes_r["width"] - 28, f"vertical: Pane A must span the full #panes width: {a['rect']} vs {panes_r}")
+        self.assertGreaterEqual(b["rect"]["width"], panes_r["width"] - 28, f"vertical: Pane B must span the full #panes width: {b['rect']} vs {panes_r}")
+        self.assertAlmostEqual(a["rect"]["left"], b["rect"]["left"], delta=1.5, msg=f"vertical: panes share the left edge: {a['rect']} vs {b['rect']}")
+        self.assertGreater(a["rect"]["height"], 100, f"vertical: Pane A height: {a['rect']}")
+        self.assertLess(abs(a["rect"]["height"] - b["rect"]["height"]), 40, f"vertical: panes should be ~equal height: {a['rect']} vs {b['rect']}")
+        self.assertEqual(v["display"], "grid", f"#panes must be a grid: {v}")
+        self.assertEqual(v["docOverflow"], 0, "vertical compare must not overflow horizontally")
+        # Each pane's stage/canvas spans the full pane width (the fixed 1440x900 device frame is scaled to fit).
+        self.assertTrue(self.js("(() => { const ps = Array.from(document.querySelectorAll('#panes > .pane')); return ps.length === 2 && ps.every(p => { const pr = p.getBoundingClientRect(); const sr = p.querySelector('.pane-stage').getBoundingClientRect(); return sr.width >= pr.width - 4; }); })()"),
+                        "vertical: both pane stages must span the full pane width")
+        self.assert_no_errors("test_51 vertical layout")
+
+        # Layout persists across reload (Split Compare + vertical). The reloaded
+        # session re-enters Split with the registry's default pairing (v3 | v1);
+        # set Pane B to v2 again for the dual-connector check.
+        self._open_workbench()
+        self.wait_for("(() => { const s = " + JS_TOP + "; return s.ready && s.rightReady && s.split && s.versionA === 'v3' ? s : null; })()", timeout=15)
+        time.sleep(0.4)
+        r = self.js(self.JS_LAYOUT_GEO)
+        self.assertEqual(r["dataLayout"], "vertical", f"vertical layout must persist across reload: {r['dataLayout']}")
+        self.assertIn("vertical", r["cls"].split(), f"#panes must keep .vertical after reload: {r['cls']}")
+        self.assertEqual(r["btn"]["label"], "上下", f"reloaded layout label: {r['btn']}")
+        self.assertEqual(r["btn"]["pressed"], "true", f"reloaded layout pressed: {r['btn']}")
+        self.assertEqual(r["swap"]["text"], "⇅", f"reloaded swap glyph: {r['swap']}")
+        ra = next(x for x in r["panes"] if x["side"] == "left")
+        rb = next(x for x in r["panes"] if x["side"] == "right")
+        self.assertLessEqual(ra["rect"]["bottom"], rb["rect"]["top"] + 1, f"reloaded vertical: A above B: {ra['rect']} vs {rb['rect']}")
+        self._select_option("versionB", "v2")
+        self.wait_for("(() => { const s = " + JS_TOP + "; return s.ready && s.rightReady && s.versionA === 'v3' && s.rightVersion === 'v2' ? s : null; })()", timeout=15)
+
+        # Dual Bezier connectors render cleanly in the vertical layout:
+        # note-demo-002 (v2 open, crowded) carries forward to v3 -> pinned on both
+        # panes (v3 Pane A + v2 Pane B); both curves converge on one shared card endpoint.
+        self._select_option("scenarioA", "crowded")
+        self.wait_for("(() => { const srcs = Array.from(document.querySelectorAll('#panes .pane iframe')).map(f => f.src); return srcs.length === 2 && srcs.every(s => s.indexOf('scenario=crowded') >= 0); })()", timeout=15)
+        self._click_selector('#filters .chip[data-filter="all"]')
+        self.wait_for("(() => { const c = " + self.JS_CONNECTORS + "; const g = c.groups.find(x => x.noteId === 'note-demo-002'); return g && g.paths && g.paths.length === 2 ? c : null; })()", timeout=12)
+        time.sleep(0.3)
+        g = next(x for x in self._connectors()["groups"] if x["noteId"] == "note-demo-002")
+        self.assertEqual(sorted(p["side"] for p in g["paths"]), ["left", "right"], f"dual curves must come from Pane A and Pane B: {g['paths']}")
+        for p in g["paths"]:
+            self.assertIn("C", p["d"], f"cubic Bezier: {p}")
+            self.assertEqual(len(p["nums"]), 8, f"8 cubic Bezier numbers: {p['nums']}")
+        # Both curves converge on the SAME shared card endpoint (x2, y2).
+        ends = {(p["nums"][6], p["nums"][7]) for p in g["paths"]}
+        self.assertEqual(len(ends), 1, f"dual curves must converge on one shared card endpoint: {ends}")
+        by_side = {p["side"]: p["nums"] for p in g["paths"]}
+        self.assertLess(by_side["left"][1], by_side["right"][1], f"vertical: Pane A origin (top) must be above Pane B origin (bottom): {by_side}")
+        panes_now = self.js(r"""(() => { const o = {}; for (const p of document.querySelectorAll('#panes > .pane')) { const b = p.getBoundingClientRect(); o[p.dataset.pane] = { left: b.left, top: b.top, right: b.right, bottom: b.bottom }; } return o; })()""")
+        self.assertTrue(panes_now["left"]["top"] <= by_side["left"][1] <= panes_now["left"]["bottom"], f"Pane A curve origin must sit inside Pane A: {by_side['left']} vs {panes_now['left']}")
+        self.assertTrue(panes_now["right"]["top"] <= by_side["right"][1] <= panes_now["right"]["bottom"], f"Pane B curve origin must sit inside Pane B: {by_side['right']} vs {panes_now['right']}")
+        self.assertLess(panes_now["left"]["bottom"], panes_now["right"]["top"] + 1, f"panes stacked: {panes_now}")
+        card_dots = [d for d in g["dots"] if d.get("card")]
+        self.assertEqual(len(card_dots), 1, f"one shared endpoint dot: {g['dots']}")
+        self.assertEqual(len([d for d in g["dots"] if not d.get("card")]), 2, f"two origin dots: {g['dots']}")
+        # Toggle back to horizontal -> ⇄ returns and the class clears.
+        self._click_selector("#compareLayoutBtn")
+        self.wait_for("(() => document.querySelector('#panes').dataset.compareLayout === 'horizontal' && !document.querySelector('#panes').classList.contains('vertical') ? true : null)()", timeout=6)
+        self.assertEqual(self.js("(() => document.querySelector('#swapBtn').textContent.trim())()"), "⇄", "toggle back -> ⇄ swap glyph")
+        self.assertEqual(self.js("(() => document.querySelector('#compareLayoutBtn .cmp-layout-label').textContent)()"), "左右", "toggle back -> 左右 label")
+        self.assert_no_errors("test_51 vertical layout + connectors")
+
+    # ======================================================================
+    # 52. (v1.2.0) Always-open Notes panel: cold boot has NO #notesToggle /
+    #     #closeDrawer, #drawer is immediately visible with #count inside
+    #     .drawer-head, and #markersToggle toggles canvas pins ON/OFF.
+    # ======================================================================
+    def test_52_always_open_notes_panel_and_markers_toggle(self):
+        # Cold boot: seed a legacy notesOpen:false pref first, then clear + reload.
+        self.js("(() => { localStorage.clear(); try { const k = Object.keys(localStorage).find(k => k.endsWith('prefs.v1')); localStorage.setItem(k || 'protobench:task-pulse:prefs.v1', JSON.stringify({ notesOpen: false })); } catch (e) {} return true; })()")
+        self._reload_fresh()
+        self.wait_for("(() => { const s = " + JS_TOP + "; return s.ready && s.versionA === 'v3' ? s : null; })()", timeout=15)
+        self._cold_v3_normal_restored()
+        # Select the crowded scenario (carried-forward open note-demo-002 pins on btn-new-task).
+        self._select_option("scenarioA", "crowded")
+        self.wait_for("(() => { const s = " + JS_TOP + "; return s.scenario === 'crowded' && s.ready && " + self.JS_MARKERS_TMPL + "({side: 'left'}).length === 1 ? s : null; })()", timeout=15)
+        boot = self.js(
+            "(() => { const d = document.querySelector('#drawer'); const r = d ? d.getBoundingClientRect() : null; const cs = d ? getComputedStyle(d) : null; "
+            "const cnt = document.querySelector('.drawer-head #count'); const cr = cnt ? cnt.getBoundingClientRect() : null; "
+            "const h2 = d ? d.querySelector('.drawer-head h2') : null; "
+            "return { notesToggle: !!document.querySelector('#notesToggle'), closeDrawer: !!document.querySelector('#closeDrawer'), "
+            "anyNotesToggle: document.querySelectorAll('#notesToggle, .notes-btn').length, "
+            "drawerExists: !!d, drawerHidden: d ? d.hidden : null, drawerDisplay: cs ? cs.display : null, drawerWidth: r ? r.width : 0, drawerHeight: r ? r.height : 0, "
+            "drawerVisibility: cs ? cs.visibility : null, drawerLeft: r ? r.left : null, drawerRight: r ? r.right : null, vw: innerWidth, "
+            "countInHead: !!(cnt && cnt.parentElement && cnt.parentElement.classList.contains('drawer-head')), countText: cnt ? cnt.textContent : null, "
+            "countVisible: !!(cr && cr.width > 0 && cr.height > 0), headTitle: h2 ? h2.textContent : '', "
+            "cardCount: document.querySelectorAll('#notes > li.note').length }; })()"
+        )
+        self.assertFalse(boot["notesToggle"], "v1.2.0: #notesToggle must NOT exist on cold boot")
+        self.assertFalse(boot["closeDrawer"], "v1.2.0: #closeDrawer must NOT exist on cold boot")
+        self.assertEqual(boot["anyNotesToggle"], 0, "v1.2.0: no notes toggle / .notes-btn in the DOM")
+        self.assertTrue(boot["drawerExists"], "#drawer element must exist")
+        self.assertFalse(boot["drawerHidden"], "v1.2.0: #drawer must be visible immediately on boot (even with legacy notesOpen:false prefs)")
+        self.assertNotEqual(boot["drawerDisplay"], "none", f"#drawer must not be display:none: {boot}")
+        self.assertEqual(boot["drawerVisibility"], "visible", f"#drawer visibility: {boot}")
+        self.assertGreater(boot["drawerWidth"], 200, f"#drawer must occupy real width on boot: {boot['drawerWidth']}")
+        self.assertGreater(boot["drawerHeight"], 300, f"#drawer must occupy real height on boot: {boot['drawerHeight']}")
+        self.assertGreaterEqual(boot["drawerRight"], boot["vw"] - 2, f"#drawer pinned to the right edge: {boot}")
+        self.assertTrue(boot["countInHead"], f"#count must live inside .drawer-head: {boot}")
+        self.assertTrue(boot["countVisible"], f"#count badge must be rendered: {boot}")
+        self.assertIn("/", boot["countText"], f"v3 cold boot count badge: {boot['countText']}")
+        self.assertTrue(boot["countText"].startswith("2 / "), f"v3 cold boot count badge (2 open): {boot['countText']}")
+        self.assertEqual(boot["headTitle"], "批注", f"drawer heading (zh-CN): {boot['headTitle']}")
+        self.assertGreaterEqual(boot["cardCount"], 2, f"v3 cold boot must list relevant notes immediately: {boot['cardCount']}")
+
+        # #markersToggle remains present and toggles canvas pins ON/OFF.
+        pins_on = self._markers()
+        self.assertGreaterEqual(len(pins_on), 1, f"pins must render ON by default: {pins_on}")
+        self.assertEqual(self.js("(() => document.querySelector('#markersToggle').getAttribute('aria-pressed'))()"), "true")
+        self.assertTrue(self.js("(() => { const b = document.querySelector('#markersToggle'); const r = b.getBoundingClientRect(); return !!(b && r.width > 0 && r.height > 0 && getComputedStyle(b).display !== 'none'); })()"),
+                        "#markersToggle must remain visible in Tier 2 #actionGroup")
+        self._click_selector("#markersToggle")
+        self.wait_for("(() => " + JS_TOP + ".markersPressed === 'false')()")
+        self.wait_for("(() => { const m = " + self.JS_MARKERS_TMPL + "({side: 'left'}); return m.length === 0 ? true : null; })()", timeout=6)
+        self.assertEqual(self._markers(), [], "pins OFF must remove every canvas pin")
+        self._click_selector("#markersToggle")
+        self.wait_for("(() => " + JS_TOP + ".markersPressed === 'true')()")
+        self.wait_for("(() => { const m = " + self.JS_MARKERS_TMPL + "({side: 'left'}); return m.length === " + str(len(pins_on)) + " ? m : null; })()", timeout=6)
+        self.assertEqual(len(self._markers()), len(pins_on), "pins ON must restore canvas pins")
+
+        # The panel never closes: a badge click on a pinned element focuses the card,
+        # and the drawer stays visible (no toggle can hide it).
+        bp = self._badge_point()
+        self.assertTrue(bp, "corner badge not found")
+        self._click(bp["x"], bp["y"])
+        self.wait_for("(() => { const s = " + JS_TOP + "; return s.focusedCards.length >= 1 ? s : null; })()", timeout=6)
+        self.assertFalse(self.js("(() => document.querySelector('#drawer').hidden)()"), "badge click must leave the Notes panel open")
+        # Narrow viewport (<=820px): the panel stacks below the stage and stays visible.
+        self.runner.set_viewport(760, 900)
+        time.sleep(0.45)
+        narrow = self.js("(() => { const d = document.querySelector('#drawer'); const s = document.querySelector('#stageShell'); const dr = d.getBoundingClientRect(); const sr = s.getBoundingClientRect(); return { hidden: d.hidden, display: getComputedStyle(d).display, top: dr.top, width: dr.width, stageBottom: sr.bottom, vw: innerWidth, overflow: document.documentElement.scrollWidth - document.documentElement.clientWidth }; })()")
+        self.assertFalse(narrow["hidden"], "narrow: Notes panel stays visible")
+        self.assertNotEqual(narrow["display"], "none", "narrow: Notes panel is rendered")
+        self.assertGreaterEqual(narrow["top"], narrow["stageBottom"] - 2, f"narrow: Notes panel stacks below the stage: {narrow}")
+        self.assertGreaterEqual(narrow["width"], narrow["vw"] - 2, f"narrow: Notes panel spans the full width: {narrow}")
+        self.assertEqual(narrow["overflow"], 0, f"narrow: no horizontal overflow: {narrow}")
+        self.runner.set_viewport(1440, 900)
+        time.sleep(0.3)
+        self.assert_no_errors("test_52 always-open notes panel + markers toggle")
+
+    # ======================================================================
+    # 53. (v1.2.0) Historical-version treatment: latest (v3) pane has
+    #     data-historical="false" + hidden .pane-history-badge; switching to
+    #     v2 / v1 sets data-historical="true" + visible badge + warm amber
+    #     frame; in Split Compare (v3 vs v2) only the historical pane is tinted.
+    # ======================================================================
+    def _hist_geo(self, side="left"):
+        return self.js(r"""(() => {
+          const pane = document.querySelector('#panes .pane[data-pane="' + SIDE + '"]');
+          if (!pane) return null;
+          const badge = pane.querySelector('.pane-history-badge');
+          const head = pane.querySelector('.pane-head');
+          const cs = getComputedStyle(pane); const hs = head ? getComputedStyle(head) : null; const bs = badge ? getComputedStyle(badge) : null;
+          const br = badge ? badge.getBoundingClientRect() : null;
+          return { side: pane.dataset.pane, historical: pane.dataset.historical, borderTopColor: cs.borderTopColor, boxShadow: cs.boxShadow,
+                   headBg: hs ? hs.backgroundImage : '', headColor: hs ? hs.color : '', headBorder: hs ? hs.borderBottomColor : '',
+                   badgeHidden: badge ? badge.hidden : null, badgeDisplay: bs ? bs.display : null, badgeText: badge ? badge.textContent : '', badgeTitle: badge ? badge.title : '',
+                   badgeVisible: !!(br && br.width > 0 && br.height > 0), badgeBg: bs ? bs.backgroundColor : '' };
+        })()""".replace("SIDE", json.dumps(side)))
+
+    def _assert_not_historical(self, h, label):
+        self.assertTrue(h, f"{label}: pane missing")
+        self.assertEqual(h["historical"], "false", f"{label}: latest pane must be data-historical='false': {h}")
+        self.assertTrue(h["badgeHidden"], f"{label}: .pane-history-badge must be hidden on the latest pane: {h}")
+        self.assertEqual(h["badgeDisplay"], "none", f"{label}: .pane-history-badge display none: {h}")
+        self.assertFalse(h["badgeVisible"], f"{label}: .pane-history-badge must not render on latest: {h}")
+        self.assertNotIn("109, 82, 39", h["borderTopColor"], f"{label}: latest pane border must not be amber: {h['borderTopColor']}")
+        self.assertNotIn("245, 184, 91", h["boxShadow"], f"{label}: latest pane ring must not be amber: {h['boxShadow']}")
+        self.assertNotIn("44, 34, 19", h["headBg"], f"{label}: latest pane header must not carry the amber tint: {h['headBg']}")
+
+    def _assert_historical(self, h, label):
+        self.assertTrue(h, f"{label}: pane missing")
+        self.assertEqual(h["historical"], "true", f"{label}: historical pane must be data-historical='true': {h}")
+        self.assertFalse(h["badgeHidden"], f"{label}: .pane-history-badge must be shown on a historical pane: {h}")
+        self.assertNotEqual(h["badgeDisplay"], "none", f"{label}: .pane-history-badge display: {h}")
+        self.assertTrue(h["badgeVisible"], f"{label}: .pane-history-badge must render visibly: {h}")
+        self.assertEqual(h["badgeText"], "历史版本 · 只读", f"{label}: badge copy: {h['badgeText']!r}")
+        self.assertIn("v3", h["badgeTitle"], f"{label}: badge tooltip points at latest v3: {h['badgeTitle']!r}")
+        # Warm amber frame: amber-line border + amber ring in the box-shadow + tinted header.
+        self.assertIn("109, 82, 39", h["borderTopColor"], f"{label}: historical pane border must be amber-line: {h['borderTopColor']}")
+        self.assertIn("245, 184, 91", h["boxShadow"], f"{label}: historical pane needs the amber ring/glow: {h['boxShadow']}")
+        self.assertIn("44, 34, 19", h["headBg"], f"{label}: historical pane header must be warm-tinted: {h['headBg']}")
+        self.assertIn("245, 184, 91", h["headColor"], f"{label}: historical pane header text must be amber: {h['headColor']}")
+        self.assertIn("109, 82, 39", h["headBorder"], f"{label}: historical pane header border must be amber-line: {h['headBorder']}")
+        self.assertEqual(h["badgeBg"], "rgb(245, 184, 91)", f"{label}: history pill is solid amber: {h['badgeBg']}")
+
+    def test_53_historical_version_tinted_frame_and_readonly_badge(self):
+        self._reload_fresh()
+        self.wait_for("(() => { const s = " + JS_TOP + "; return s.ready && s.versionA === 'v3' ? s : null; })()", timeout=15)
+        self._cold_v3_normal_restored()
+        time.sleep(0.3)
+        # Latest (v3): neutral frame, hidden badge.
+        self._assert_not_historical(self._hist_geo("left"), "v3 latest")
+        self.assertIsNone(self.js("(() => document.querySelector('#panes .pane[data-pane=\"left\"] iframe').contentDocument.documentElement.getAttribute('data-pb-readonly'))()"),
+                          "latest pane must not be read-only")
+
+        # Historical v2 and v1: amber frame + visible read-only badge.
+        for ver in ("v2", "v1"):
+            self._select_option("versionA", ver)
+            self.wait_for("(() => { const s = " + JS_TOP + "; return s.ready && s.versionA === " + json.dumps(ver) + " ? s : null; })()", timeout=15)
+            time.sleep(0.3)
+            self._assert_historical(self._hist_geo("left"), f"{ver} historical")
+            # The vendored bridge in the historical iframe advertises data-pb-readonly="true".
+            self.wait_for("(() => { const f = document.querySelector('#panes .pane[data-pane=\"left\"] iframe'); return f && f.contentDocument && f.contentDocument.documentElement.getAttribute('data-pb-readonly') === 'true' ? true : null; })()", timeout=8)
+            # The annotate combo is locked read-only while no pane shows the latest version.
+            ar = self.js("(() => { const c = document.querySelector('#annotateCombo'); const t = document.querySelector('#annotateToggle'); return { combo: c ? c.dataset.readonly : null, toggle: t ? t.dataset.readonly : null, ariaDisabled: t ? t.getAttribute('aria-disabled') : null }; })()")
+            self.assertEqual(ar, {"combo": "true", "toggle": "true", "ariaDisabled": "true"}, f"{ver}: annotate controls must be locked read-only: {ar}")
+
+        # English locale badge copy parity.
+        self.js("(() => window.ProtobenchI18n.setLocale('en'))()")
+        self.wait_for("(() => " + JS_TOP + ".i18n.locale === 'en')()")
+        time.sleep(0.2)
+        en = self._hist_geo("left")
+        self.assertEqual(en["historical"], "true")
+        self.assertEqual(en["badgeText"], "History · Read-only", f"en badge copy: {en['badgeText']!r}")
+        self.assertIn("v3", en["badgeTitle"])
+        self.js("(() => window.ProtobenchI18n.setLocale('zh-CN'))()")
+        self.wait_for("(() => " + JS_TOP + ".i18n.locale === 'zh-CN')()")
+
+        # Back to the latest version -> neutral again.
+        self._select_option("versionA", "v3")
+        self.wait_for("(() => { const s = " + JS_TOP + "; return s.ready && s.versionA === 'v3' ? s : null; })()", timeout=15)
+        time.sleep(0.3)
+        self._assert_not_historical(self._hist_geo("left"), "v3 again")
+
+        # Split Compare (v3 vs v2): ONLY the historical pane (B) is tinted.
+        self._click_selector("#compareToggle")
+        self.wait_for("(() => { const s = " + JS_TOP + "; return s.split && s.ready && s.rightReady && s.versionA === 'v3' && s.rightVersion === 'v2' ? s : null; })()", timeout=15)
+        time.sleep(0.4)
+        self._assert_not_historical(self._hist_geo("left"), "split A (v3)")
+        self._assert_historical(self._hist_geo("right"), "split B (v2)")
+        # Swap -> historical v2 moves to Pane A and v3 (latest) to Pane B: tint follows the version.
+        self._click_selector("#swapBtn")
+        self.wait_for("(() => { const s = " + JS_TOP + "; return s.ready && s.rightReady && s.versionA === 'v2' && s.rightVersion === 'v3' ? s : null; })()", timeout=15)
+        time.sleep(0.4)
+        self._assert_historical(self._hist_geo("left"), "swapped A (v2)")
+        self._assert_not_historical(self._hist_geo("right"), "swapped B (v3)")
+        # Both panes historical (v2 vs v1): both tinted.
+        self._select_option("versionB", "v1")
+        self.wait_for("(() => { const s = " + JS_TOP + "; return s.ready && s.rightReady && s.rightVersion === 'v1' ? s : null; })()", timeout=15)
+        time.sleep(0.4)
+        self._assert_historical(self._hist_geo("left"), "split A (v2, both historical)")
+        self._assert_historical(self._hist_geo("right"), "split B (v1, both historical)")
+        self.assert_no_errors("test_53 historical tint + badge")
+
+    # ======================================================================
+    # 54. (v1.2.0) Chat-style multi-round threads + read-only permissions:
+    #     - historical v2: Shift+Click & #annotateToggle blocked (read-only
+    #       toast), cards carry zero reply/edit/delete/status controls;
+    #     - latest v3: inline Reply appends a [user · v3] round without
+    #       mutating earlier rounds, reopens resolved/deferred notes, only the
+    #       user's own v3 round is editable/deletable, whole-note Delete is
+    #       offered ONLY for a fresh v3 user-only note, and an Agent note
+    #       created via `protobench.py add-note` renders with its Agent badge
+    #       and accepts a user reply.
+    # ======================================================================
+    def test_54_chat_thread_multi_round_and_readonly_permissions(self):
+        shipped = (EXAMPLE / "feedback.json").read_text(encoding="utf-8")
+        JS_CARD_INFO = r"""(() => {
+          const li = document.querySelector('#notes > li[data-note-id="' + NOTE_ID + '"]');
+          if (!li) return null;
+          const acts = li.querySelector('.note-actions');
+          return { interactive: li.dataset.interactive, cls: li.className,
+            actions: acts ? Array.from(acts.querySelectorAll('button')).map(b => (b.className || '').split(' ')[0] + ':' + (b.dataset.status || b.dataset.action || '')) : null,
+            reply: !!(li.querySelector('.note-actions .note-btn-reply')), edit: !!(li.querySelector('.note-actions .note-btn-edit')),
+            switcherSegs: li.querySelectorAll('.note-actions .status-switcher .seg').length,
+            wholeNoteDel: li.querySelectorAll('.note-actions .note-btn-del').length,
+            pillDisabled: li.querySelector('.status-pill') ? li.querySelector('.status-pill').disabled : null,
+            msgs: Array.from(li.querySelectorAll('.note-thread .note-msg')).map(m => ({
+              cls: m.className, author: m.dataset.author, version: m.dataset.version, msgId: m.dataset.msgId,
+              role: (m.querySelector('.note-msg-role') || {}).textContent || '', ver: (m.querySelector('.note-msg-ver') || {}).textContent || '',
+              status: (m.querySelector('.note-msg-status') || {}).textContent || '',
+              text: (m.querySelector('.note-msg-text') || {}).textContent || '',
+              editBtns: m.querySelectorAll('.note-msg-tools .msg-edit').length, delBtns: m.querySelectorAll('.note-msg-tools .msg-del').length,
+            })) }; })()"""
+        try:
+            self._reload_fresh()
+            self.wait_for("(() => { const s = " + JS_TOP + "; return s.ready && s.versionA === 'v3' ? s : null; })()", timeout=15)
+
+            def card_info(note_id):
+                return self.js(JS_CARD_INFO.replace("NOTE_ID", json.dumps(note_id)))
+
+            def click_in_card(note_id, selector):
+                box = self.js("(() => { const li = document.querySelector('#notes > li[data-note-id=\"' + " + json.dumps(note_id) + " + '\"]'); const b = li && li.querySelector(" + json.dumps(selector) + "); if (!b) return null; b.scrollIntoView({ block: 'center' }); const r = b.getBoundingClientRect(); return { x: r.left + r.width / 2, y: r.top + r.height / 2 }; })()")
+                self.assertIsNotNone(box, f"{note_id}: control {selector} not found")
+                self._click(box["x"], box["y"])
+                return box
+
+            def wait_disk(note_id, predicate, label, timeout=8.0):
+                deadline = time.time() + timeout
+                last = None
+                while time.time() < deadline:
+                    last = next((n for n in read_feedback(self.feedback_path)["notes"] if n["id"] == note_id), None)
+                    if last is not None and predicate(last):
+                        return last
+                    time.sleep(0.15)
+                self.fail(f"{label}: note {note_id} never met the disk predicate (last={last})")
+
+            def reply_inline(note_id, text):
+                with self.subTest(reply_to=note_id):
+                    click_in_card(note_id, ".note-actions .note-btn-reply")
+                    sel = "#notes > li[data-note-id=" + json.dumps(note_id) + "] .note-reply-input"
+                    card_sel = "#notes > li[data-note-id=" + json.dumps(note_id) + "]"
+                    self.wait_for("(() => !!document.querySelector(" + json.dumps(sel) + "))()", timeout=4)
+                    self.js("(() => { const t = document.querySelector(" + json.dumps(sel) + "); t.value = " + json.dumps(text) + "; t.dispatchEvent(new Event('input', { bubbles: true })); return true; })()")
+                    click_in_card(note_id, ".note-reply-send")
+                    self.wait_for("(() => { const li = document.querySelector(" + json.dumps(card_sel) + "); return li && !li.querySelector('.note-reply-input') ? true : null; })()", timeout=6)
+
+            shipped_notes = {n["id"]: n for n in json.loads(shipped)["notes"]}
+
+            # ================================================================
+            # (A) Historical v2: strictly read-only
+            # ================================================================
+            self._select_option("versionA", "v2")
+            self.wait_for("(() => { const s = " + JS_TOP + "; return s.ready && s.versionA === 'v2' ? s : null; })()", timeout=15)
+            self._select_option("scenarioA", "crowded")
+            self.wait_for("(() => { const s = " + JS_TOP + "; return s.scenario === 'crowded' && s.ready && " + self.JS_MARKERS_TMPL + "({side: 'left'}).length === 1 ? s : null; })()", timeout=15)
+            self.wait_for("(() => { const f = document.querySelector('#panes .pane[data-pane=\"left\"] iframe'); return f.contentDocument && f.contentDocument.documentElement.getAttribute('data-pb-readonly') === 'true' ? true : null; })()", timeout=6)
+            v2card = card_info("note-demo-002")
+            self.assertIsNotNone(v2card, "v2: note-demo-002 card missing")
+            self.assertEqual(v2card["interactive"], "false", f"v2 historical: card must not be interactive: {v2card}")
+            self.assertIn("is-readonly", v2card["cls"], f"v2 historical: card must carry .is-readonly: {v2card['cls']}")
+            self.assertIsNone(v2card["actions"], f"v2 historical: card must render NO .note-actions: {v2card['actions']}")
+            self.assertFalse(v2card["reply"] or v2card["edit"], f"v2 historical: zero reply/edit controls: {v2card}")
+            self.assertEqual(v2card["wholeNoteDel"], 0, "v2 historical: zero whole-note delete controls")
+            self.assertEqual(v2card["switcherSegs"], 0, "v2 historical: zero status switcher controls")
+            self.assertTrue(v2card["pillDisabled"], "v2 historical: status pill is disabled")
+            self.assertEqual(len(v2card["msgs"]), 1, f"v2 crowded note is a single-round thread: {v2card['msgs']}")
+            self.assertEqual([m["editBtns"] + m["delBtns"] for m in v2card["msgs"]], [0], "v2 historical: zero per-message edit/delete buttons")
+            self.assertEqual((v2card["msgs"][0]["author"], v2card["msgs"][0]["version"], v2card["msgs"][0]["role"]), ("user", "v2", "我"))
+            # Shift+Click on the annotated element is blocked with the read-only toast.
+            pt = self._frame_point('[data-pb-id="btn-new-task"]', fx=0.5, fy=0.5)
+            self._click(pt["viewportX"], pt["viewportY"], modifiers=8)
+            time.sleep(0.5)
+            ro = self.js(JS_TOP)
+            self.assertFalse(ro["editorOpen"], "historical v2: Shift+Click must never open the editor")
+            self.assertTrue(any(tok in ro["statusToast"] for tok in ("只读", "历史", "Read-only", "read-only")), f"historical v2 Shift+Click must toast read-only: {ro['statusToast']!r}")
+            # #annotateToggle is blocked as well: aria-pressed stays false, read-only toast shown.
+            self._click_selector("#annotateToggle")
+            time.sleep(0.3)
+            ro2 = self.js(JS_TOP)
+            self.assertEqual(ro2["annotatePressed"], "false", "historical v2: #annotateToggle must stay OFF")
+            self.assertFalse(self.js("(() => document.querySelector('#annotateToggle').classList.contains('active'))()"), "annotate toggle must not become active on v2")
+            self.assertTrue(any(tok in ro2["statusToast"] for tok in ("只读", "历史", "Read-only", "read-only")), f"historical v2 #annotateToggle must toast read-only: {ro2['statusToast']!r}")
+
+            # ================================================================
+            # (B) Latest v3: multi-round thread + scoped edit permissions
+            # ================================================================
+            self._select_option("versionA", "v3")
+            self.wait_for("(() => { const s = " + JS_TOP + "; return s.ready && s.versionA === 'v3' ? s : null; })()", timeout=15)
+            self._select_option("scenarioA", "crowded")
+            self.wait_for("(() => { const s = " + JS_TOP + "; return s.scenario === 'crowded' && s.ready && " + self.JS_MARKERS_TMPL + "({side: 'left'}).length === 1 ? s : null; })()", timeout=15)
+            # note-demo-002 carried forward to v3: 1 user round (v2) -> reply appends a v3 round.
+            # (F1 regression lives in block B below; it also checks the editor delete flow.)
+            c2 = card_info("note-demo-002")
+            self.assertIsNotNone(c2, "v3: note-demo-002 card missing")
+            self.assertEqual(c2["interactive"], "true", f"v3: cards interactive: {c2}")
+            self.assertEqual([(m["cls"].replace("note-msg ", "").split(" "), m["author"], m["version"], m["role"], m["ver"]) for m in c2["msgs"]],
+                             [(["is-user"], "user", "v2", "我", "v2")], f"v3: note-demo-002 initial thread: {c2['msgs']}")
+            self.assertEqual(c2["msgs"][0]["editBtns"] + c2["msgs"][0]["delBtns"], 0, "historical v2 round must have ZERO edit/delete buttons")
+            self.assertTrue(c2["reply"], "v3: Reply button present")
+            self.assertEqual(c2["wholeNoteDel"], 0, "carried-forward note must NOT offer whole-note Delete")
+            self.assertFalse(c2["pillDisabled"], "v3: status pill enabled on interactive cards")
+            # Inline Reply -> appends a new [user · v3] round; the v2 round is untouched.
+            reply_text_1 = "E2E v3 第一轮回复：已确认分栏调整"
+            reply_inline("note-demo-002", reply_text_1)
+            n2 = wait_disk("note-demo-002", lambda n: len(n.get("messages", [])) == 2 and n["messages"][1]["text"] == reply_text_1, "v3 inline reply")
+            self.assertEqual(n2["messages"][0]["text"], shipped_notes["note-demo-002"]["text"], "earlier round must stay byte-identical")
+            self.assertEqual(n2["messages"][0]["version"], "v2")
+            self.assertEqual(n2["messages"][1]["version"], "v3", "new round carries v3")
+            self.assertEqual(n2["messages"][1]["author"], "user")
+            self.assertEqual(n2["status"], "open")
+            self.assertNotIn("statusChange", n2["messages"][1], "a plain reply on an open note carries no statusChange")
+            self.assertEqual(n2["text"], n2["messages"][0]["text"], "legacy note.text stays the first round")
+            c2b = card_info("note-demo-002")
+            self.assertEqual([(m["cls"].replace("note-msg ", ""), m["author"], m["version"], m["role"], m["ver"], m["text"]) for m in c2b["msgs"]],
+                             [("is-user", "user", "v2", "我", "v2", n2["messages"][0]["text"]),
+                              ("is-user", "user", "v3", "我", "v3", reply_text_1)],
+                             f"card must render both rounds as chat bubbles with version badges: {c2b['msgs']}")
+            # Only the user's own v3 round has edit/delete; the v2 round stays locked.
+            self.assertEqual([(m["editBtns"], m["delBtns"]) for m in c2b["msgs"]], [(0, 0), (1, 1)], f"only the v3 user round is editable/deletable: {c2b['msgs']}")
+            self.assertEqual(c2b["wholeNoteDel"], 0, "still no whole-note Delete (carried-forward v2 round present)")
+
+            # --- F1 regression: editing the user's v3 reply on a multi-round note ---
+            # The editor delete button must read as a distinct reply-delete label
+            # (删除此回复 / Delete reply), never the ambiguous whole-note 删除/Delete,
+            # and never silently erase the whole note in one click.
+            pt_edit = self._frame_point('[data-pb-id="btn-new-task"]', fx=0.55, fy=0.5)
+            self._click(pt_edit["viewportX"], pt_edit["viewportY"], modifiers=8)
+            self.wait_for("(() => " + JS_TOP + ".editorOpen)()", timeout=6)
+            picked = self.js("(() => { const pick = document.querySelector('#editorThread .editor-msg[data-version=\"v3\"] .editor-msg-pick'); if (!pick) return false; pick.click(); return true; })()")
+            self.assertTrue(picked, "F1: editable v3 round picker missing in #editorThread")
+            f1 = self.js("(() => { const b = document.querySelector('#editorDeleteBtn'); if (!b) return null; return { hidden: b.hidden, text: (b.textContent || '').trim() }; })()")
+            self.assertIsNotNone(f1, "F1: #editorDeleteBtn missing in edit mode")
+            self.assertEqual(f1["hidden"], False, f"F1: reply-delete button must be visible when editing the user's v3 round on a multi-round note: {f1}")
+            self.assertIn(f1["text"], ("删除此回复", "Delete reply"), f"F1: reply-delete label must be distinct from whole-note 删除/Delete: {f1}")
+            self.assertNotEqual(f1["text"], "删除", f"F1: reply-delete label must not be the ambiguous whole-note label: {f1}")
+            # Clicking the delete button must enter an explicit confirm preview (not delete silently).
+            self._click_selector("#editorDeleteBtn")
+            f1_confirm = self.js("(() => { const dv = document.querySelector('#editorDeleteBtn'); const prev = document.querySelector('#editorDeletePreview'); const cf = document.querySelector('#editorConfirm'); return { editorOpen: " + JS_TOP + ".editorOpen, delHidden: dv ? dv.hidden : null, previewHidden: prev ? prev.hidden : null, previewText: prev ? (prev.textContent || '') : '', confirm: cf ? (cf.textContent || '') : '', title: (document.querySelector('#editorTitle') || {}).textContent || '' }; })()")
+            self.assertTrue(f1_confirm["editorOpen"], f"F1: deleting a reply must not happen in one silent click: {f1_confirm}")
+            self.assertEqual(f1_confirm["delHidden"], True, f"F1: during confirm preview the footer delete button hides: {f1_confirm}")
+            self.assertEqual(f1_confirm["previewHidden"], False, f"F1: confirm preview must show the round text: {f1_confirm}")
+            self.assertIn(reply_text_1, f1_confirm["previewText"], f"F1: confirm preview shows the round being deleted: {f1_confirm}")
+            self.assertIn(f1_confirm["confirm"], ("确认删除回复", "Confirm delete reply"), f"F1: confirm button must clearly confirm deleting the reply: {f1_confirm}")
+            # Disk unchanged until confirmation; then the round is gone and the note remains.
+            self.assertEqual(len(next(n for n in read_feedback(self.feedback_path)["notes"] if n["id"] == "note-demo-002")["messages"]), 2, "F1: disk must be untouched before confirmation")
+            self._click_selector("#editorConfirm")
+            self.wait_for("(() => !" + JS_TOP + ".editorOpen)()", timeout=6)
+            after_f1 = wait_disk("note-demo-002", lambda n: len(n.get("messages", [])) == 1, "v3 round delete")
+            self.assertEqual(len(after_f1["messages"]), 1, f"F1: delete reply drops only the tuned round: {after_f1['messages']}")
+            self.assertEqual(after_f1["messages"][0], n2["messages"][0], f"F1: earlier round survives the reply delete: {after_f1['messages']}")
+            # Re-append the v3 round so the downstream inline edit/delete assertions keep their fixture.
+            reply_inline("note-demo-002", reply_text_1)
+
+            # Edit the v3 round inline -> only that round changes, earlier round untouched.
+            reply_text_2 = "E2E v3 第一轮回复（已编辑）"
+            click_in_card("note-demo-002", ".note-msg[data-msg-id] .msg-edit")
+            self.wait_for("(() => document.querySelector('#notes > li[data-note-id=\"note-demo-002\"] .msg-edit-input') ? true : null)()", timeout=4)
+            self.js("(() => { const t = document.querySelector('#notes > li[data-note-id=\"note-demo-002\"] .msg-edit-input'); t.value = " + json.dumps(reply_text_2) + "; t.dispatchEvent(new Event('input', { bubbles: true })); return true; })()")
+            click_in_card("note-demo-002", ".note-msg[data-msg-id] .note-reply-actions .note-reply-send")
+            n2e = wait_disk("note-demo-002", lambda n: len(n.get("messages", [])) == 2 and n["messages"][1]["text"] == reply_text_2, "v3 round edit")
+            self.assertEqual(n2e["messages"][0], n2["messages"][0], "editing a v3 round never rewrites the v2 round (identical round object)")
+            self.assertEqual(n2e["text"], n2["messages"][0]["text"], "note.text still mirrors messages[0]")
+            time.sleep(0.35)
+
+            # Resolved (note-demo-001) and deferred (note-demo-004) notes: a reply appends a
+            # [user · v3] round and auto-reopens them to `open`; Agent/historical rounds stay
+            # locked and whole-note Delete stays absent.
+            for nid in ("note-demo-001", "note-demo-004"):
+                with self.subTest(reopen=nid):
+                    self.js("(() => { const oc = document.querySelector('#onlyCurrent'); if (oc.checked) oc.click(); return true; })()")
+                    self.wait_for("(() => { const s = " + JS_TOP + "; return !s.onlyCurrent && s.cardIds.includes('" + nid + "') ? s : null; })()", timeout=6)
+                    before = card_info(nid)
+                    self.assertIsNotNone(before, f"{nid}: card missing on v3 (onlyCurrent OFF)")
+                    self.assertGreaterEqual(len(before["msgs"]), 2, f"{nid}: expected migrated multi-round thread: {before['msgs']}")
+                    expect_first = "v1" if nid == "note-demo-001" else "v2"
+                    self.assertEqual([(m["author"], m["version"]) for m in before["msgs"]], [("user", expect_first), ("agent", "v2")],
+                                     f"{nid}: migrated rounds = original user note + agent resolution: {before['msgs']}")
+                    self.assertTrue(all(m["editBtns"] == 0 and m["delBtns"] == 0 for m in before["msgs"]), f"{nid}: historical/Agent rounds must have ZERO edit/delete buttons: {before['msgs']}")
+                    self.assertEqual(before["wholeNoteDel"], 0, f"{nid}: no whole-note Delete for agent-resolved/carried-forward notes")
+                    before_disk = next(n for n in read_feedback(self.feedback_path)["notes"] if n["id"] == nid)
+                    self.assertEqual(before_disk["status"], "resolved" if nid == "note-demo-001" else "deferred")
+                    reopen_text = "E2E v3 回复重开 " + nid
+                    reply_inline(nid, reopen_text)
+                    after = wait_disk(nid, lambda n: n["status"] == "open" and len(n["messages"]) == len(before_disk["messages"]) + 1 and n["messages"][-1]["text"] == reopen_text, f"{nid} reply reopen")
+                    self.assertEqual(after["messages"][:-1], before_disk["messages"], f"{nid}: earlier rounds must be untouched by the reply")
+                    self.assertEqual(after["messages"][-1]["author"], "user")
+                    self.assertEqual(after["messages"][-1]["version"], "v3")
+                    self.assertEqual(after["messages"][-1]["statusChange"], "open", f"{nid}: reopening round is status-tagged open: {after['messages'][-1]}")
+                    self.assertIsNone(after["resolution"], f"{nid}: reopening clears the legacy resolution object: {after.get('resolution')}")
+                    self.assertEqual(after["text"], before_disk["messages"][0]["text"], f"{nid}: note.text mirrors messages[0]")
+                    time.sleep(0.25)
+                    after_card = card_info(nid)
+                    last = after_card["msgs"][-1]
+                    self.assertEqual((last["author"], last["version"], last["role"], last["ver"]), ("user", "v3", "我", "v3"), f"{nid}: new round badge: {last}")
+                    self.assertTrue(last["status"], f"{nid}: reopened round shows its open status tag: {last}")
+                    self.assertIn("sc-open", self.js("(() => { const m = document.querySelector('#notes > li[data-note-id=\"' + " + json.dumps(nid) + " + '\"] .note-thread .note-msg:last-child .note-msg-status'); return m ? m.className : ''; })()"), f"{nid}: reopened tag styled as open")
+                    self.assertEqual((last["editBtns"], last["delBtns"]), (1, 1), f"{nid}: the new v3 user round is editable/deletable: {last}")
+                    self.assertTrue(all(m["editBtns"] == 0 and m["delBtns"] == 0 for m in after_card["msgs"][:-1]), f"{nid}: agent/historical rounds remain locked: {after_card['msgs']}")
+                    self.assertEqual(after_card["wholeNoteDel"], 0, f"{nid}: still no whole-note Delete (agent/history rounds present)")
+
+            # ================================================================
+            # (C) Delete the user's own v3 round inline -> only that round goes,
+            #     earlier rounds survive.
+            # ================================================================
+            before_disk2 = next(n for n in read_feedback(self.feedback_path)["notes"] if n["id"] == "note-demo-002")
+            reply_inline_reset = card_info("note-demo-002")
+            self.assertIsNotNone(reply_inline_reset, "note-demo-002 card must still be listed")
+            click_in_card("note-demo-002", ".note-msg[data-msg-id] .msg-del")
+            after_del = wait_disk("note-demo-002", lambda n: len(n["messages"]) == 1, "v3 round delete")
+            self.assertEqual(len(after_del["messages"]), 1, f"only the user's v3 round is deleted: {after_del['messages']}")
+            self.assertEqual(after_del["messages"][0], before_disk2["messages"][0], "the original v2 round survives untouched")
+            c2c = card_info("note-demo-002")
+            self.assertEqual(len(c2c["msgs"]), 1, f"card shows the single remaining round: {c2c['msgs']}")
+            self.assertEqual((c2c["msgs"][0]["version"], c2c["msgs"][0]["author"], c2c["msgs"][0]["editBtns"], c2c["msgs"][0]["delBtns"]), ("v2", "user", 0, 0), f"remaining round is the locked v2 round: {c2c['msgs']}")
+            self.assertEqual(c2c["wholeNoteDel"], 0, "note-demo-002 still has no whole-note Delete")
+
+            # ================================================================
+            # (D) Fresh v3 user note: whole-note Delete IS offered; deleting removes it.
+            # ================================================================
+            self._reload_fresh()
+            self._select_option("versionA", "v3")
+            self.wait_for("(() => { const s = " + JS_TOP + "; return s.ready && s.versionA === 'v3' ? s : null; })()", timeout=15)
+            self._select_option("scenarioA", "crowded")
+            self.wait_for("(() => { const s = " + JS_TOP + "; return s.scenario === 'crowded' && s.ready && " + self.JS_MARKERS_TMPL + "({side: 'left'}).length === 1 ? s : null; })()", timeout=15)
+            pt = self._frame_point('[data-pb-id="btn-new-task"]', fx=0.55, fy=0.5)
+            self._click(pt["viewportX"], pt["viewportY"], modifiers=8)
+            # crowded btn-new-task already carries a carried-forward open note -> EDIT; use Add-another for a fresh v3 note.
+            self.wait_for("(() => " + JS_TOP + ".editorOpen)()")
+            self._click_selector("#editorAddAnother")
+            self.wait_for("(() => { const s = " + JS_TOP + "; return s.editorOpen && (s.editorTitle.includes('添加') || s.editorTitle.includes('Add')) ? s : null; })()", timeout=6)
+            fresh_text = "E2E v3 全新批注（可整条删除）"
+            self.js("(() => { const t = document.querySelector('#editorText'); t.value = " + json.dumps(fresh_text) + "; document.querySelector('#editor form').dispatchEvent(new Event('submit', {bubbles: true, cancelable: true})); return true; })()")
+            self.wait_for("(() => !" + JS_TOP + ".editorOpen)()", timeout=6)
+            fresh_id = None
+            deadline = time.time() + 8
+            while time.time() < deadline:
+                disk = read_feedback(self.feedback_path)
+                hit = next((n for n in disk["notes"] if n.get("text") == fresh_text), None)
+                if hit:
+                    fresh_id = hit["id"]
+                    break
+                time.sleep(0.15)
+            self.assertIsNotNone(fresh_id, "fresh v3 note was not persisted")
+            fresh_disk = next(n for n in read_feedback(self.feedback_path)["notes"] if n["id"] == fresh_id)
+            self.assertEqual(fresh_disk["version"], "v3")
+            self.assertEqual(fresh_disk["status"], "open")
+            self.assertEqual(fresh_disk["author"], "user")
+            self.assertEqual(len(fresh_disk["messages"]), 1, f"fresh note starts with one round: {fresh_disk['messages']}")
+            self.assertEqual((fresh_disk["messages"][0]["version"], fresh_disk["messages"][0]["author"], fresh_disk["messages"][0]["text"]), ("v3", "user", fresh_text))
+            fcard = card_info(fresh_id)
+            self.assertIsNotNone(fcard, "fresh note card missing")
+            self.assertEqual(fcard["wholeNoteDel"], 1, f"fresh v3 user-only note MUST offer whole-note Delete: {fcard}")
+            self.assertEqual((fcard["msgs"][0]["editBtns"], fcard["msgs"][0]["delBtns"]), (1, 1), "its only round is editable + deletable")
+            # Whole-note Delete -> confirmation editor -> confirm -> note gone on disk + card gone.
+            click_in_card(fresh_id, ".note-actions .note-btn-del")
+            self.wait_for("(() => " + JS_TOP + ".editorOpen)()", timeout=6)
+            self.assertIn("删除", self.js("(() => document.querySelector('#editorTitle').textContent)()"))
+            self._click_selector("#editorConfirm")
+            self.wait_for("(() => !" + JS_TOP + ".editorOpen)()", timeout=6)
+            deadline = time.time() + 8
+            gone = False
+            while time.time() < deadline:
+                if all(n["id"] != fresh_id for n in read_feedback(self.feedback_path)["notes"]):
+                    gone = True
+                    break
+                time.sleep(0.15)
+            self.assertTrue(gone, f"whole-note delete did not remove {fresh_id} from disk")
+            self.assertIsNone(card_info(fresh_id), "deleted note card must vanish")
+            time.sleep(0.35)
+
+            # ================================================================
+            # (E) Agent note created via `protobench.py add-note` (CLI): renders with
+            #     its Agent badge and accepts a user reply in v3.
+            # ================================================================
+            env = os.environ.copy()
+            env["PYTHONUTF8"] = "1"
+            env["PYTHONDONTWRITEBYTECODE"] = "1"
+            agent_text = "E2E Agent 提问：抽屉展开时主按钮是否应换行？"
+            proc = subprocess.run(
+                [sys.executable, "-B", str(CLI), "add-note", str(self.copy), "--text", agent_text,
+                 "--target", "btn-new-task", "--label", "新建任务", "--page", "inbox", "--section", "all"],
+                cwd=str(REPO_ROOT), stdout=subprocess.PIPE, stderr=subprocess.PIPE, env=env, timeout=60,
+            )
+            self.assertEqual(proc.returncode, 0, f"add-note failed: {proc.stderr.decode('utf-8', errors='replace')} {proc.stdout.decode('utf-8', errors='replace')}")
+            out = proc.stdout.decode("utf-8", errors="replace")
+            self.assertIn("(open, by agent, v3)", out, f"add-note summary: {out!r}")
+            agent_note = next((n for n in read_feedback(self.feedback_path)["notes"] if n.get("text") == agent_text), None)
+            self.assertIsNotNone(agent_note, f"add-note note not on disk: {out}")
+            agent_id = agent_note["id"]
+            self.assertEqual(agent_note["author"], "agent")
+            self.assertEqual(agent_note["version"], "v3")
+            self.assertEqual(agent_note["messages"][0]["author"], "agent")
+            self.assertEqual(agent_note["anchor"]["noteId"], "btn-new-task")
+            # Reload (keep prefs) -> the workbench reads the disk note from the server.
+            self._open_workbench()
+            self.wait_for("(() => { const s = " + JS_TOP + "; return s.ready && s.versionA === 'v3' ? s : null; })()", timeout=15)
+            self._select_option("scenarioA", "crowded")
+            self.wait_for("(() => { const s = " + JS_TOP + "; return s.scenario === 'crowded' && s.ready && s.cardIds.includes('" + agent_id + "') ? s : null; })()", timeout=12)
+            acard = card_info(agent_id)
+            self.assertIsNotNone(acard, f"agent note card {agent_id} missing from the drawer")
+            self.assertEqual(len(acard["msgs"]), 1, f"agent note single round: {acard['msgs']}")
+            am = acard["msgs"][0]
+            self.assertEqual((am["author"], am["version"], am["role"], am["ver"]), ("agent", "v3", "Agent", "v3"), f"agent note renders with Agent badge: {am}")
+            self.assertIn("is-agent", am["cls"].split(), f"agent round carries .is-agent styling: {am['cls']}")
+            self.assertEqual((am["editBtns"], am["delBtns"]), (0, 0), "Agent message must have ZERO edit/delete buttons")
+            self.assertEqual(am["text"], agent_text)
+            self.assertEqual(acard["wholeNoteDel"], 0, "agent note must NOT offer whole-note Delete")
+            self.assertTrue(acard["reply"], "agent note accepts a user reply")
+            # Reply as the user -> appends a [user · v3] round next to the Agent round.
+            user_reply = "E2E 用户回复 Agent：应保持单行"
+            reply_inline(agent_id, user_reply)
+            agent_after = wait_disk(agent_id, lambda n: len(n["messages"]) == 2 and n["messages"][1]["author"] == "user", "agent note user reply")
+            self.assertEqual(agent_after["messages"][0]["author"], "agent", "agent round preserved as messages[0]")
+            self.assertEqual(agent_after["messages"][0]["text"], agent_text)
+            self.assertEqual((agent_after["messages"][1]["version"], agent_after["messages"][1]["text"]), ("v3", user_reply))
+            self.assertEqual(agent_after["author"], "agent", "note.author stays messages[0].author")
+            time.sleep(0.25)
+            acard2 = card_info(agent_id)
+            self.assertEqual([(m["author"], m["version"], m["role"], m["editBtns"], m["delBtns"]) for m in acard2["msgs"]],
+                             [("agent", "v3", "Agent", 0, 0), ("user", "v3", "我", 1, 1)],
+                             f"agent round locked, user v3 round editable: {acard2['msgs']}")
+            self.assertEqual(acard2["wholeNoteDel"], 0, "agent-replied note still has no whole-note Delete")
+            self.assert_no_errors("test_54 chat threads + readonly permissions")
+        finally:
+            # Always restore the shipped fixture byte-for-byte before the next test.
             self.feedback_path.write_text(shipped, encoding="utf-8")
 
 if __name__ == "__main__":

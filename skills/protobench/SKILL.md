@@ -20,6 +20,8 @@ python <skill>/scripts/protobench.py upgrade-shell <dir>
 python <skill>/scripts/protobench.py serve <dir> [--port 18474] [--no-open]
 python <skill>/scripts/protobench.py notes <dir> [--status all|open|resolved|deferred] [--version vN] [--json]
 python <skill>/scripts/protobench.py resolve <dir> <note-id> --status resolved|deferred|open [--summary "..."] [--in-version vN] [--resolved-route page[/section]] [--by agent|user]
+python <skill>/scripts/protobench.py reply <dir> <note-id> --text "..." [--version vN] [--by agent|user] [--status open|resolved|deferred] [--resolved-route page[/section]]
+python <skill>/scripts/protobench.py add-note <dir> --text "..." [--version vN] [--page <page>] [--section <section>] [--scenario <scenario>] [--target <data-pb-id>] [--label "..."] [--status open|resolved|deferred] [--by agent|user]
 python <skill>/scripts/protobench.py export-md <dir> [--status all|open|resolved|deferred] [--version vN] [--out -|<path>]
 python <skill>/scripts/protobench.py handoff <dir> [--approved vN] [--write-config] [--out -|<path>] [--screenshots] [--screenshots-dir <path>] [--viewports 1440x900] [--json]
 python <skill>/scripts/protobench.py screenshot <dir> [--versions latest|all|v1,v2] [--scenarios first|all|...] [--pages all|...] [--viewports 1440x900,1280x800,390x844] [--out <dir>/_screenshots] [--browser <path>] [--fail-on-error] [--wait-ms 350] [--timeout 20]
@@ -130,6 +132,7 @@ python <skill>/scripts/protobench.py serve <proto-dir> --port 18474
 - **Pane headers & resolved-note jumps**: Version, Version Manager, Scenario, and Page controls live directly in each pane header (`#versionA` / `#manage` / `#scenarioA` / `#sceneA` in Pane A; `#versionB` / `#syncToggle` / `#scenarioB` / `#sceneB` in Pane B). Turn Sync OFF to adjust each pane independently; Split Compare defaults to previous vs latest, or historical vs latest, and draws dual Bezier connectors. Clicking a `resolved` note jumps to its `resolvedInVersion` (`vN`) and offers `View v(N-1)` alongside `Compare v(N-1)↔vN`; cross-page moves recorded with `--resolved-route` can be followed directly. Note cards omit visual context chips, while `feedback.json` and `export-md` retain the full captured context for agents.
 - **Modifier-hover tooltip + jump-to-edit**: holding the trigger modifier (or Annotate Mode) over any annotated element shows a rich tooltip (status, note preview, `+N more`, "Click to edit or delete"). Trigger-clicking any annotated element (`open`, `resolved` or `deferred`) jumps straight into **Edit** for its primary note (priority `open` > `deferred` > `resolved`, then newest) — no duplicate — with a direct **Delete** button and `+ Add another note here` for that same captured element. Only unannotated elements start a new note. A plain click on a corner badge opens the Notes drawer and focuses that note card.
 - **Progressive note editor & drawer**: the **Add** dialog shows only the location chip, note text and Save; **Edit** adds the status picker, shows Resolution summary + Resolved in version only for `resolved`, Deferral reason only for `deferred`, and nothing for `open`. The Notes drawer keeps export/refresh tools (`Copy MD`, `Export MD`, `Export JSON`, `Refresh`) and the storage status pinned at the bottom, below the scrolling note list.
+- **Multi-round chat threads (v1.2.0)**: every note carries `author` and an ordered `messages` list (`id`, `author`, `version`, `text`, `createdAt`, `updatedAt`, optional `statusChange`). Legacy schemaVersion 2 notes without `messages` are auto-migrated on read (`msg-1` = original note, `msg-2` = existing resolution summary). New rounds — a reviewer follow-up, an Agent revision, a re-open — are **appended**, never overwritten. `protobench reply` appends a message (`--by agent|user`, optional `--status`); `protobench add-note` opens a new note proactively (e.g. to ask for confirmation on a control/page after an iteration). The workbench (v1.2.0) shows the thread per note card with earlier rounds locked read-only; see `references/contract.md` §5 for the schema and migration rules.
 - Notes capture the exact visual context automatically: target `rect`, key computed `styles`, state anchors, `viewport`, and `scroll`.
 - Each note carries a status: `open` → `resolved` / `deferred` (and can be reopened). Resolved/deferred notes carry a `resolution` (`summary`, `resolvedInVersion`, `resolvedAt`, `by`).
 - The workbench shows status filters, Split Compare, viewport presets, and on-demand Copy/Export Markdown. `export-md` renders Markdown to stdout by default and **never** auto-writes `feedback.md`.
@@ -137,12 +140,15 @@ python <skill>/scripts/protobench.py serve <proto-dir> --port 18474
 **Your loop as the Agent:**
 
 1. Fetch open notes: `notes <proto-dir> --status open --json` (or read `feedback.json`).
-2. For each open note, implement the fix in a **NEW** `versions/v(N+1)/` — never mutate a reviewed `vN`, and never edit the shell or hand-edit `feedback.json` (use `resolve`). If the element moves to another page or section, add `--resolved-route <page>[/<section>]`.
+2. For each open note, implement the fix in a **NEW** `versions/v(N+1)/` — never mutate a reviewed `vN`, and never edit the shell or hand-edit `feedback.json` (use `resolve` / `reply`). If the element moves to another page or section, add `--resolved-route <page>[/<section>]`.
 3. Re-run `screenshot <proto-dir>` (and visually inspect) to confirm the fix at the note's captured viewport/scenario.
 4. Mark the note addressed with a concise revision summary:
    `resolve <proto-dir> <note-id> --status resolved --in-version v(N+1) --summary "what changed and where" --by agent` (append `--resolved-route <page>[/<section>]` when moved to another page/section).
-   Use `--status deferred` (with `--summary` explaining the deferral) when intentionally not implementing now; use `--status open` to reopen.
+   `resolve --summary` appends a new round to the note's `messages` thread (earlier rounds stay intact); a reviewer/Agent follow-up is added with `reply <proto-dir> <note-id> --text "..." [--by user|agent] [--version vN]`, and a proactive note (new question/confirmation request) with `add-note <proto-dir> --text "..." [--page p] [--section s] [--target data-pb-id] [--label "..."] [--status open]`.
+   Use `--status deferred` (with `--summary` explaining the deferral) when intentionally not implementing now; use `--status open` (or `reply ... --status open`) to reopen — history stays in `messages`.
 5. Repeat until no `open` notes remain, then report to the user with the version list, digests, and remaining deferred items.
+
+**v1.2.0 workbench (upcoming)**: the Tier 2 toolbar is centered, Split Compare stacks vertically (A above B), the notes sidebar is always visible, historical versions render with a tinted read-only preview, and earlier message rounds are locked read-only in the note cards. None of this changes the six immutable shell file names or the `feedback.json` schemaVersion (`2`).
 
 ## Phase 5 — Finalize, Handoff & Doc Sync
 
@@ -172,7 +178,7 @@ python <skill>/scripts/protobench.py clean <proto-dir> --yes --keep-feedback doc
 - Never edit the six shell files in a prototype. Only author `protobench.config.js` and `versions/vN/`.
 - Never mutate a reviewed version to address feedback; add `versions/v(N+1)/`.
 - Keep the workspace out of the target repo's source tree and build config: prefer `.protobench/<slug>/` (or `prototypes/<slug>/` when that directory already exists); don't edit `package.json`/`Cargo.toml`/`tsconfig.json` for it.
-- `feedback.json` is the only disk source of truth for notes; change note status only through `resolve` (or the workbench UI).
+- `feedback.json` is the only disk source of truth for notes; change note status only through `resolve` / `reply` / `add-note` (or the workbench UI), never rewriting earlier `messages` rounds by hand.
 - Never rewrite PRD/design docs mid-exploration; sync them once after approval via the `handoff` packet.
 - Always run `screenshot` and inspect `report.md` + PNGs before user review and before resolving a note.
 - Prefer zero-build, zero-npm-dependency assets: plain HTML/CSS/JS that opens via `file://` and any static server.

@@ -226,7 +226,7 @@ class ShellParityTests(unittest.TestCase):
 
 
 # ---------------------------------------------------------------------------
-# 1b. v1.1.1 version parity between serve.py and the CLI implementation
+# 1b. v1.2.0 version parity between serve.py and the CLI implementation
 # ---------------------------------------------------------------------------
 def _load_standalone_serve_py():
     """Import ``skills/protobench/assets/shell/serve.py`` as a module.
@@ -249,8 +249,8 @@ class VersionParityTests(unittest.TestCase):
         serve = _load_standalone_serve_py()
         self.assertEqual(serve.VERSION, pb.__version__,
                          "serve.py VERSION drifted from protobench.py __version__")
-        self.assertEqual(pb.__version__, "1.1.1")
-        self.assertEqual(serve.VERSION, "1.1.1")
+        self.assertEqual(pb.__version__, "1.2.0")
+        self.assertEqual(serve.VERSION, "1.2.0")
 
     def test_health_docstrings_document_the_same_version(self):
         serve_src = (SHELL_DIR / "serve.py").read_text(encoding="utf-8")
@@ -1125,6 +1125,396 @@ class NotesResolveExportTests(unittest.TestCase):
 
 
 # ---------------------------------------------------------------------------
+# 5b. v1.2.0 multi-round chat-style annotation model
+# ---------------------------------------------------------------------------
+class MultiRoundMessagesTests(unittest.TestCase):
+    """messages[] schema, legacy auto-migration, reply / add-note, exports."""
+
+    LEGACY_NOTE = {
+        "id": "note-legacy", "status": "open",
+        "createdAt": "2026-01-01T09:00:00.000Z", "updatedAt": "2026-01-01T09:00:00.000Z",
+        "version": "v1", "scenario": "normal", "scene": "home / hero",
+        "state": {"page": "home", "section": "hero"},
+        "anchor": {"noteId": "primary-cta", "noteLabel": "Primary CTA", "tag": "button"},
+        "text": "CTA 按钮对比度不足", "resolution": None,
+    }
+
+    def _legacy_doc(self):
+        resolved = dict(self.LEGACY_NOTE, id="note-legacy-resolved", status="resolved",
+                        text="卡片间距过紧",
+                        resolution={"summary": "在 v2 中放大到 16px", "resolvedInVersion": "v2",
+                                    "resolvedAt": "2026-01-02T00:00:00.000Z", "by": "agent"})
+        deferred = dict(self.LEGACY_NOTE, id="note-legacy-deferred", status="deferred",
+                        text="空态需要插画",
+                        resolution={"summary": "下阶段统一补插画", "resolvedInVersion": None,
+                                    "resolvedAt": "2026-01-02T00:00:00.000Z", "by": "agent"})
+        return {
+            "schemaVersion": 2, "projectId": "mr-proto",
+            "updatedAt": "2026-01-02T00:00:00.000Z",
+            "notes": [self.LEGACY_NOTE, resolved, deferred],
+        }
+
+    # -- normalization / migration (both implementations) ---------------------
+    def _assert_legacy_migration(self, norm):
+        out = norm(self._legacy_doc())
+        notes = {n["id"]: n for n in out["notes"]}
+        legacy = notes["note-legacy"]
+        self.assertEqual(legacy["author"], "user")
+        self.assertEqual(legacy["text"], "CTA 按钮对比度不足")
+        self.assertEqual(legacy["messages"], [{
+            "id": "msg-1", "author": "user", "version": "v1", "text": "CTA 按钮对比度不足",
+            "createdAt": "2026-01-01T09:00:00.000Z", "updatedAt": "2026-01-01T09:00:00.000Z",
+        }])
+        res = notes["note-legacy-resolved"]
+        self.assertEqual(res["author"], "user")
+        self.assertEqual(len(res["messages"]), 2)
+        first, second = res["messages"]
+        self.assertEqual((first["id"], first["author"], first["version"], first["text"]),
+                         ("msg-1", "user", "v1", "卡片间距过紧"))
+        self.assertNotIn("statusChange", first)
+        self.assertEqual((second["id"], second["author"], second["version"], second["text"]),
+                         ("msg-2", "agent", "v2", "在 v2 中放大到 16px"))
+        self.assertEqual(second["statusChange"], "resolved")
+        self.assertEqual(second["createdAt"], "2026-01-02T00:00:00.000Z")
+        self.assertEqual(second["updatedAt"], "2026-01-02T00:00:00.000Z")
+        self.assertEqual(res["text"], "卡片间距过紧")
+        dfr = notes["note-legacy-deferred"]
+        self.assertEqual(len(dfr["messages"]), 2)
+        self.assertEqual(dfr["messages"][1]["version"], "v1")  # resolvedInVersion null -> note.version
+        self.assertEqual(dfr["messages"][1]["statusChange"], "deferred")
+
+    def test_protobench_migrates_legacy_notes_without_messages(self):
+        self._assert_legacy_migration(pb.normalize_feedback)
+
+    def test_serve_py_migrates_legacy_notes_without_messages(self):
+        serve = _load_standalone_serve_py()
+        self._assert_legacy_migration(serve.normalize_feedback)
+
+    def test_protobench_normalizes_explicit_messages_author_and_bounds(self):
+        raw = {"notes": [dict(
+            self.LEGACY_NOTE, id="note-explicit", author="agent",
+            messages=[
+                {"id": "msg-1", "author": "user", "version": "v1", "text": "first round",
+                 "createdAt": "2026-01-01T09:00:00.000Z", "updatedAt": "2026-01-01T09:00:00.000Z"},
+                {"id": "msg-1", "author": "agent", "version": "v2", "text": "x" * 5000,
+                 "statusChange": "resolved"},
+                {"author": "intruder", "text": "valid text but bad author", "statusChange": "nope"},
+                {"author": "user", "text": "   "},  # empty text -> dropped
+                "not-a-message",
+            ] + [{"author": "user", "text": f"m{i}"} for i in range(240)],
+            text="stale legacy text",
+        )]}
+        note = pb.normalize_feedback(raw)["notes"][0]
+        self.assertEqual(note["author"], "agent")
+        self.assertEqual(note["text"], "first round", "text must resync with messages[0].text")
+        msgs = note["messages"]
+        # the list is capped at MAX_MESSAGES raw items before empty/invalid
+        # messages are dropped, so 200 raw entries with two dropped -> 198
+        self.assertLessEqual(len(msgs), pb.MAX_MESSAGES)
+        self.assertEqual(len(msgs), pb.MAX_MESSAGES - 2)
+        ids = [m["id"] for m in msgs]
+        self.assertEqual(len(ids), len(set(ids)), "message ids must be unique within a note")
+        self.assertEqual(msgs[0]["text"], "first round")
+        self.assertLessEqual(len(msgs[1]["text"]), 4000)
+        self.assertEqual(msgs[1]["statusChange"], "resolved")
+        self.assertEqual(msgs[2]["author"], "user")
+        self.assertNotIn("statusChange", msgs[2])
+        self.assertNotIn("not-a-message", [m.get("text") for m in msgs])
+        self.assertTrue(all(m["text"].strip() for m in msgs))
+        self.assertTrue(all(m["author"] in ("user", "agent") for m in msgs))
+        for m in msgs:
+            self.assertEqual(set(m.keys()) - {"statusChange"},
+                             {"id", "author", "version", "text", "createdAt", "updatedAt"})
+
+    # -- CLI fixtures ---------------------------------------------------------
+    def _make_workbench(self, name="mr-proto"):
+        tmp = Path(tempfile.mkdtemp(prefix="pb-cli-mr-"))
+        self.addCleanup(lambda: shutil.rmtree(tmp, ignore_errors=True))
+        target = tmp / name
+        code, _, err = run_cli("init", target, "--title", "MR Proto", "--id", name)
+        self.assertEqual(code, 0, err)
+        return target
+
+    def _write_doc(self, target, doc):
+        (target / "feedback.json").write_text(json.dumps(doc, ensure_ascii=False, indent=2), encoding="utf-8")
+
+    def _notes(self, target):
+        return {n["id"]: n for n in read_feedback(target / "feedback.json")["notes"]}
+
+    def test_resolve_reply_resolve_appends_rounds_without_overwriting_history(self):
+        target = self._make_workbench()
+        self._write_doc(target, self._legacy_doc())
+
+        # 1) resolve the legacy note -> migrates msg-1 then appends msg-2
+        code, out, err = run_cli("resolve", target, "note-legacy", "--status", "resolved",
+                                 "--summary", "已提高对比度到 4.6:1", "--in-version", "v1")
+        self.assertEqual(code, 0, out + err)
+        note = self._notes(target)["note-legacy"]
+        self.assertEqual(note["status"], "resolved")
+        self.assertEqual([m["id"] for m in note["messages"]], ["msg-1", "msg-2"])
+        self.assertEqual(note["messages"][0]["text"], "CTA 按钮对比度不足")
+        self.assertEqual(note["messages"][1]["text"], "已提高对比度到 4.6:1")
+        self.assertEqual(note["messages"][1]["author"], "agent")
+        self.assertEqual(note["messages"][1]["version"], "v1")
+        self.assertEqual(note["messages"][1]["statusChange"], "resolved")
+        self.assertTrue(note["messages"][1]["createdAt"].endswith("Z"))
+        self.assertEqual(note["resolution"]["summary"], "已提高对比度到 4.6:1")
+        self.assertEqual(note["text"], "CTA 按钮对比度不足")
+
+        # 2) reviewer reply (no status change) -> appends msg-3
+        code, out, err = run_cli("reply", target, "note-legacy", "--text", "看起来不错，但悬停没有反馈",
+                                 "--by", "user", "--version", "v1")
+        self.assertEqual(code, 0, out + err)
+        note = self._notes(target)["note-legacy"]
+        self.assertEqual(len(note["messages"]), 3)
+        self.assertEqual(note["messages"][2]["author"], "user")
+        self.assertEqual(note["messages"][2]["text"], "看起来不错，但悬停没有反馈")
+        self.assertNotIn("statusChange", note["messages"][2])
+        self.assertEqual(note["status"], "resolved", "reply without --status keeps status")
+
+        # 3) agent resolves the follow-up with --resolved-route -> appends msg-4
+        code, out, err = run_cli("resolve", target, "note-legacy", "--status", "resolved",
+                                 "--summary", "补充了 hover 高亮", "--in-version", "v1",
+                                 "--resolved-route", "settings/general")
+        self.assertEqual(code, 0, out + err)
+        note = self._notes(target)["note-legacy"]
+        self.assertEqual([m["id"] for m in note["messages"]], ["msg-1", "msg-2", "msg-3", "msg-4"])
+        # Earlier rounds untouched
+        self.assertEqual(note["messages"][0]["text"], "CTA 按钮对比度不足")
+        self.assertEqual(note["messages"][1]["text"], "已提高对比度到 4.6:1")
+        self.assertEqual(note["messages"][2]["author"], "user")
+        self.assertEqual(note["messages"][3]["text"], "补充了 hover 高亮")
+        self.assertEqual(note["messages"][3]["statusChange"], "resolved")
+        self.assertEqual(note["resolution"]["resolvedState"], {"page": "settings", "section": "general"})
+        self.assertEqual(note["resolution"]["summary"], "补充了 hover 高亮")
+        # Every round keeps its own independent text + timestamps
+        for m in note["messages"]:
+            for key in ("id", "author", "version", "text", "createdAt", "updatedAt"):
+                self.assertIn(key, m, f"missing {key} in {m}")
+
+    def test_reply_status_transitions_update_resolution_and_keep_history(self):
+        target = self._make_workbench()
+        self._write_doc(target, self._legacy_doc())
+
+        # reopen with reply --status open: clears resolution, keeps every round
+        code, out, err = run_cli("reply", target, "note-legacy-resolved", "--text", "再确认一下吧",
+                                 "--by", "agent", "--status", "open")
+        self.assertEqual(code, 0, out + err)
+        note = self._notes(target)["note-legacy-resolved"]
+        self.assertEqual(note["status"], "open")
+        self.assertIsNone(note["resolution"])
+        self.assertEqual([m["id"] for m in note["messages"]], ["msg-1", "msg-2", "msg-3"])
+        self.assertEqual(note["messages"][2]["statusChange"], "open")
+
+        # reply --status deferred sets deferred resolution (no version tie, default version on msg)
+        code, out, err = run_cli("reply", target, "note-legacy-resolved", "--text", "下个迭代再看",
+                                 "--by", "agent", "--status", "deferred")
+        self.assertEqual(code, 0, out + err)
+        note = self._notes(target)["note-legacy-resolved"]
+        self.assertEqual(note["status"], "deferred")
+        self.assertEqual(note["resolution"]["summary"], "下个迭代再看")
+        self.assertIsNone(note["resolution"]["resolvedInVersion"])
+        self.assertEqual(note["resolution"]["by"], "agent")
+        self.assertEqual(note["messages"][-1]["version"], "v1", "--version defaults to latest configured version")
+
+        # reply --status resolved --resolved-route sets resolution + resolvedState
+        code, out, err = run_cli("reply", target, "note-legacy-resolved", "--text", "已移到设置页",
+                                 "--by", "agent", "--status", "resolved", "--version", "v1",
+                                 "--resolved-route", "settings/general")
+        self.assertEqual(code, 0, out + err)
+        note = self._notes(target)["note-legacy-resolved"]
+        self.assertEqual(note["status"], "resolved")
+        self.assertEqual(note["resolution"]["summary"], "已移到设置页")
+        self.assertEqual(note["resolution"]["resolvedInVersion"], "v1")
+        self.assertEqual(note["resolution"]["resolvedState"], {"page": "settings", "section": "general"})
+        self.assertEqual(note["messages"][-1]["statusChange"], "resolved")
+        # all prior messages are still present and unmodified
+        self.assertEqual([m["text"] for m in note["messages"][:2]],
+                         ["卡片间距过紧", "在 v2 中放大到 16px"])
+        self.assertEqual(len(note["messages"]), 5)
+
+        # deferred must reject --resolved-route (and leave feedback.json untouched)
+        before = (target / "feedback.json").read_text(encoding="utf-8")
+        code, out, err = run_cli("reply", target, "note-legacy", "--text", "x", "--status", "deferred",
+                                 "--resolved-route", "settings/general")
+        self.assertNotEqual(code, 0)
+        self.assertIn("resolved", (out + err).lower())
+        code, out, err = run_cli("reply", target, "note-legacy", "--text", "x",
+                                 "--resolved-route", "settings/general")
+        self.assertNotEqual(code, 0)
+        self.assertEqual((target / "feedback.json").read_text(encoding="utf-8"), before)
+
+    def test_reply_validation_errors(self):
+        target = self._make_workbench()
+        self._write_doc(target, self._legacy_doc())
+        before = (target / "feedback.json").read_text(encoding="utf-8")
+        for args in (
+            ("reply", target, "note-legacy", "--text", "   "),
+            ("reply", target, "note-legacy", "--text", ""),
+            ("reply", target, "note-does-not-exist", "--text", "hello"),
+        ):
+            with self.subTest(args=args):
+                code, out, err = run_cli(*args)
+                self.assertNotEqual(code, 0, f"{args} must fail")
+        self.assertEqual((target / "feedback.json").read_text(encoding="utf-8"), before,
+                         "rejected reply must not touch feedback.json")
+        # --text is required
+        code, out, err = run_cli("reply", target, "note-legacy")
+        self.assertNotEqual(code, 0)
+
+    def test_add_note_defaults_and_created_shape(self):
+        target = self._make_workbench()
+        self._write_doc(target, self._legacy_doc())
+        code, out, err = run_cli("add-note", target, "--text", "请确认这个新文案")
+        self.assertEqual(code, 0, out + err)
+        self.assertEqual(read_feedback(target / "feedback.json")["notes"][0]["id"], "note-legacy",
+                         "add-note appends; existing notes keep their order")
+        self.assertRegex(out, r"created note-\d+")
+        created_id = re.search(r"created (note-\d+)", out).group(1)
+        note = self._notes(target)[created_id]
+        self.assertEqual(note["status"], "open")
+        self.assertEqual(note["author"], "agent")
+        self.assertEqual(note["version"], "v1")
+        self.assertEqual(note["text"], "请确认这个新文案")
+        self.assertEqual(note["state"], {})
+        self.assertEqual(note["anchor"], {})
+        self.assertIsNone(note["resolution"])
+        self.assertEqual(len(note["messages"]), 1)
+        msg = note["messages"][0]
+        self.assertEqual(msg["id"], "msg-1")
+        self.assertEqual(msg["author"], "agent")
+        self.assertEqual(msg["version"], "v1")
+        self.assertEqual(msg["text"], "请确认这个新文案")
+        self.assertNotIn("statusChange", msg)
+        self.assertTrue(msg["createdAt"].endswith("Z"))
+        self.assertTrue(os.path.exists(target / "feedback.json"))
+        # the pre-existing notes were preserved
+        self.assertIn("note-legacy", self._notes(target))
+
+    def test_add_note_target_label_page_section(self):
+        target = self._make_workbench()
+        self._write_doc(target, self._legacy_doc())
+        code, out, err = run_cli(
+            "add-note", target, "--text", "卡片对比度偏低", "--page", "home", "--section", "cards",
+            "--target", "card-one", "--label", "Card one", "--by", "agent",
+        )
+        self.assertEqual(code, 0, out + err)
+        created_id = re.search(r"created (note-\d+)", out).group(1)
+        note = self._notes(target)[created_id]
+        self.assertEqual(note["state"], {"page": "home", "section": "cards", "scenario": "normal"})
+        self.assertEqual(note["anchor"], {"noteId": "card-one", "noteLabel": "Card one"})
+        self.assertEqual(note["scene"], "Home · Cards")
+        self.assertEqual(note["scenario"], "normal")
+        self.assertEqual(note["version"], "v1")
+        self.assertEqual(note["status"], "open")
+        self.assertEqual(note["messages"][0]["author"], "agent")
+        # --label without --target keeps label-only anchor; --page without catalog match falls back
+        code, out, err = run_cli("add-note", target, "--text", "只带标签", "--label", "Header", "--page", "unknown/page")
+        self.assertEqual(code, 0, out + err)
+        created_id2 = re.search(r"created (note-\d+)", out).group(1)
+        note2 = self._notes(target)[created_id2]
+        self.assertEqual(note2["anchor"], {"noteLabel": "Header"})
+        self.assertEqual(note2["scene"], "unknown / page", "uncataloged page/section falls back to page / section")
+        self.assertEqual(note2["state"], {"page": "unknown", "section": "page", "scenario": "normal"})
+        # --page without section resolves the page-level catalog label
+        code, out, err = run_cli("add-note", target, "--text", "整页备注", "--page", "home")
+        self.assertEqual(code, 0, out + err)
+        created_id3 = re.search(r"created (note-\d+)", out).group(1)
+        note3 = self._notes(target)[created_id3]
+        self.assertEqual(note3["state"], {"page": "home", "scenario": "normal"})
+        self.assertEqual(note3["scene"], "home")
+
+    def test_add_note_resolved_status_and_validation_errors(self):
+        target = self._make_workbench()
+        self._write_doc(target, self._legacy_doc())
+        code, out, err = run_cli("add-note", target, "--text", "已按建议调整间距", "--status", "resolved",
+                                 "--by", "agent")
+        self.assertEqual(code, 0, out + err)
+        created_id = re.search(r"created (note-\d+)", out).group(1)
+        note = self._notes(target)[created_id]
+        self.assertEqual(note["status"], "resolved")
+        self.assertEqual(note["messages"][0]["statusChange"], "resolved")
+        self.assertEqual(note["resolution"]["summary"], "已按建议调整间距")
+        self.assertEqual(note["resolution"]["resolvedInVersion"], "v1")
+        self.assertEqual(note["resolution"]["by"], "agent")
+
+        before = (target / "feedback.json").read_text(encoding="utf-8")
+        for args in (
+            ("add-note", target, "--text", "  "),
+            ("add-note", target, "--text", "x", "--section", "hero"),  # --section needs --page
+            ("add-note", target, "--text", "x", "--version", "v9"),  # unknown version (config has only v1)
+        ):
+            with self.subTest(args=args):
+                code, out, err = run_cli(*args)
+                self.assertNotEqual(code, 0, f"{args} must be rejected")
+        self.assertEqual((target / "feedback.json").read_text(encoding="utf-8"), before)
+        # No versions in config -> --version is required
+        (target / "protobench.config.js").write_text(
+            'window.ProtobenchConfig = {"id":"mr-proto","title":"MR Proto"};\n', encoding="utf-8")
+        before2 = (target / "feedback.json").read_text(encoding="utf-8")
+        code, out, err = run_cli("add-note", target, "--text", "no version config")
+        self.assertNotEqual(code, 0)
+        self.assertIn("--version", out + err)
+        self.assertEqual((target / "feedback.json").read_text(encoding="utf-8"), before2)
+        code, out, err = run_cli("add-note", target, "--text", "explicit version", "--version", "v3")
+        self.assertEqual(code, 0, out + err)
+        created_id2 = re.search(r"created (note-\d+)", out).group(1)
+        self.assertEqual(self._notes(target)[created_id2]["version"], "v3")
+
+    def test_notes_export_md_and_handoff_render_multi_round_messages(self):
+        target = self._make_workbench()
+        self._write_doc(target, self._legacy_doc())
+        run_cli("resolve", target, "note-legacy", "--status", "resolved",
+                "--summary", "第一轮修复：对比度提升", "--in-version", "v1")
+        run_cli("reply", target, "note-legacy", "--text", "第二轮反馈：悬停仍然发灰", "--by", "user")
+        run_cli("resolve", target, "note-legacy", "--status", "resolved",
+                "--summary", "第二轮修复：增加 hover 高亮", "--in-version", "v1")
+
+        # notes: full conversation rendered, JSON keeps messages
+        code, out, err = run_cli("notes", target)
+        self.assertEqual(code, 0, out + err)
+        for needle in ("第一轮修复：对比度提升", "第二轮反馈：悬停仍然发灰", "第二轮修复：增加 hover 高亮",
+                       "user · v1", "agent · v1 · -> resolved", "4 message(s)"):
+            self.assertIn(needle, out)
+        code, out, err = run_cli("notes", target, "--json")
+        payload = json.loads(out)
+        legacy = next(n for n in payload["notes"] if n["id"] == "note-legacy")
+        self.assertEqual(legacy["author"], "user")
+        self.assertEqual([m["text"] for m in legacy["messages"]],
+                         ["CTA 按钮对比度不足", "第一轮修复：对比度提升",
+                          "第二轮反馈：悬停仍然发灰", "第二轮修复：增加 hover 高亮"])
+        self.assertEqual([m["author"] for m in legacy["messages"]], ["user", "agent", "user", "agent"])
+        self.assertEqual([m.get("statusChange") for m in legacy["messages"]],
+                         [None, "resolved", None, "resolved"])
+
+        # export-md: Conversation section lists every round
+        code, md, err = run_cli("export-md", target)
+        self.assertEqual(code, 0, err)
+        self.assertIn("### Conversation (4 messages)", md)
+        for needle in ("1. **Reviewer**", "2. **Agent** (agent · v1 · status → resolved)",
+                       "3. **Reviewer**", "4. **Agent** (agent · v1 · status → resolved)",
+                       "第二轮反馈：悬停仍然发灰", "`msg-3`", "`msg-4`"):
+            self.assertIn(needle, md)
+        self.assertFalse((target / "feedback.md").exists())
+
+        # handoff Markdown + JSON carry the conversation
+        code, ho_md, err = run_cli("handoff", target, "--approved", "v1")
+        self.assertEqual(code, 0, err)
+        self.assertIn("- **Conversation:**", ho_md)
+        self.assertIn("[user · v1] 第二轮反馈：悬停仍然发灰", ho_md)
+        self.assertIn("[agent · v1 · -> resolved] 第二轮修复：增加 hover 高亮", ho_md)
+        code, ho_json, err = run_cli("handoff", target, "--approved", "v1", "--json")
+        self.assertEqual(code, 0, err)
+        packet = json.loads(ho_json)
+        ref = next(n for n in packet["resolved"] if n["id"] == "note-legacy")
+        self.assertEqual(ref["author"], "user")
+        self.assertEqual(len(ref["messages"]), 4)
+        self.assertEqual(ref["messages"][2], {
+            "id": "msg-3", "author": "user", "version": "v1", "text": "第二轮反馈：悬停仍然发灰"})
+        self.assertEqual(ref["messages"][3]["statusChange"], "resolved")
+
+
+# ---------------------------------------------------------------------------
 # 6. serve HTTP API
 # ---------------------------------------------------------------------------
 class ServeHttpTests(unittest.TestCase):
@@ -1264,6 +1654,130 @@ class ServeHttpTests(unittest.TestCase):
         disk = read_feedback(self.target / "feedback.json")
         self.assertEqual(disk["notes"][0]["resolution"]["resolvedState"], custom)
         self.assertFalse((self.target / "feedback.md").exists())
+
+    def test_feedback_post_get_roundtrips_messages_and_author(self):
+        payload = {
+            "schemaVersion": 2, "projectId": "srv-proto",
+            "updatedAt": "2026-01-03T03:04:05.000Z",
+            "notes": [{
+                "id": "note-thread-1", "status": "resolved", "author": "user",
+                "createdAt": "2026-01-02T03:04:05.000Z", "updatedAt": "2026-01-03T03:04:05.000Z",
+                "version": "v1", "scenario": "normal", "scene": "home / hero",
+                "state": {"page": "home", "section": "hero"},
+                "anchor": {"noteId": "primary-cta", "noteLabel": "Primary CTA", "tag": "button"},
+                "text": "原始反馈：对比度不足",
+                "messages": [
+                    {"id": "msg-1", "author": "user", "version": "v1", "text": "原始反馈：对比度不足",
+                     "createdAt": "2026-01-02T03:04:05.000Z", "updatedAt": "2026-01-02T03:04:05.000Z"},
+                    {"id": "msg-2", "author": "agent", "version": "v2", "text": "已提高对比度",
+                     "createdAt": "2026-01-02T04:00:00.000Z", "updatedAt": "2026-01-02T04:00:00.000Z",
+                     "statusChange": "resolved"},
+                    {"id": "msg-3", "author": "user", "version": "v2", "text": "悬停还是不够明显",
+                     "createdAt": "2026-01-03T03:00:00.000Z", "updatedAt": "2026-01-03T03:00:00.000Z"},
+                ],
+                "resolution": {
+                    "summary": "已提高对比度", "resolvedInVersion": "v2",
+                    "resolvedAt": "2026-01-02T04:00:00.000Z", "by": "agent",
+                },
+            }],
+        }
+        status, body = http_json(
+            self.base + "/api/feedback", method="POST", body=payload,
+            headers={"Origin": self.base, "Content-Type": "application/json"},
+        )
+        self.assertEqual(status, 200, body)
+        # GET from the live server returns the full multi-round thread
+        status, body = http_json(self.base + "/api/feedback")
+        self.assertEqual(status, 200, body)
+        note = body["data"]["notes"][0]
+        self.assertEqual(note["author"], "user")
+        self.assertEqual(note["text"], "原始反馈：对比度不足")
+        self.assertEqual([m["id"] for m in note["messages"]], ["msg-1", "msg-2", "msg-3"])
+        self.assertEqual([m["author"] for m in note["messages"]], ["user", "agent", "user"])
+        self.assertEqual(note["messages"][1]["statusChange"], "resolved")
+        self.assertNotIn("statusChange", note["messages"][2])
+        disk = read_feedback(self.target / "feedback.json")
+        self.assertEqual([m["text"] for m in disk["notes"][0]["messages"]],
+                         ["原始反馈：对比度不足", "已提高对比度", "悬停还是不够明显"])
+        self.assertFalse((self.target / "feedback.md").exists())
+
+    def test_feedback_post_sanitizes_messages_and_migrates_legacy_notes(self):
+        payload = {
+            "schemaVersion": 2, "projectId": "srv-proto",
+            "notes": [
+                # explicit messages: forbidden keys, bad author/statusChange, empty text, duplicates, long text
+                {
+                    "id": "note-dirty", "status": "open", "author": "admin",
+                    "createdAt": "2026-01-02T03:04:05.000Z", "updatedAt": "2026-01-02T03:04:05.000Z",
+                    "text": "legacy duplicate",
+                    "messages": [
+                        {"id": "m1", "author": "agent", "version": "v2", "text": "hello",
+                         "createdAt": "2026-01-02T03:04:05.000Z", "updatedAt": "2026-01-02T03:04:05.000Z",
+                         "__proto__": {"polluted": True}, "constructor": "evil", "prototype": [1],
+                         "extra": "echoed"},
+                        {"id": "m1", "author": "intruder", "text": "second", "statusChange": "bogus"},
+                        {"author": "user", "text": "   "},
+                        {"author": "user", "text": "x" * 5000},
+                    ],
+                },
+                # legacy note without messages (resolved) -> auto-migrated to msg-1 + msg-2
+                {
+                    "id": "note-old-resolved", "status": "resolved",
+                    "createdAt": "2026-01-01T09:00:00.000Z", "updatedAt": "2026-01-02T09:00:00.000Z",
+                    "version": "v1", "text": "旧批注",
+                    "resolution": {"summary": "旧总结", "resolvedInVersion": "v2",
+                                   "resolvedAt": "2026-01-02T09:00:00.000Z", "by": "agent"},
+                },
+                # legacy note without resolution or messages -> msg-1 only
+                {
+                    "id": "note-old-open", "status": "open",
+                    "createdAt": "2026-01-01T09:10:00.000Z", "updatedAt": "2026-01-01T09:10:00.000Z",
+                    "version": "v1", "text": "旧开放批注", "resolution": None,
+                },
+            ],
+        }
+        status, body = http_json(
+            self.base + "/api/feedback", method="POST", body=payload,
+            headers={"Origin": self.base, "Content-Type": "application/json"},
+        )
+        self.assertEqual(status, 200, body)
+        status, body = http_json(self.base + "/api/feedback")
+        self.assertEqual(status, 200, body)
+        notes = {n["id"]: n for n in body["data"]["notes"]}
+        dirty = notes["note-dirty"]
+        self.assertEqual(dirty["author"], "agent", "invalid author falls back to messages[0].author")
+        self.assertEqual(dirty["text"], "hello", "text resyncs with messages[0].text")
+        self.assertEqual(len(dirty["messages"]), 3)
+        self.assertEqual([m["id"] for m in dirty["messages"]][0], "m1")
+        self.assertEqual(len({m["id"] for m in dirty["messages"]}), 3, "duplicate message id renamed")
+        self.assertEqual(dirty["messages"][0]["author"], "agent")
+        self.assertLessEqual(len(dirty["messages"][2]["text"]), 4000)
+        self.assertEqual(dirty["messages"][2]["author"], "user")
+        self.assertEqual(dirty["messages"][1]["author"], "user")
+        self.assertNotIn("statusChange", dirty["messages"][1])
+        for bad in ("__proto__", "constructor", "prototype", "extra"):
+            self.assertNotIn(bad, dirty["messages"][0])
+        self.assertNotIn("polluted", json.dumps(dirty))
+        old_resolved = notes["note-old-resolved"]
+        self.assertEqual(old_resolved["author"], "user")
+        self.assertEqual([(m["id"], m["author"], m["text"], m.get("statusChange"))
+                          for m in old_resolved["messages"]],
+                         [("msg-1", "user", "旧批注", None), ("msg-2", "agent", "旧总结", "resolved")])
+        old_open = notes["note-old-open"]
+        self.assertEqual([m["id"] for m in old_open["messages"]], ["msg-1"])
+        self.assertEqual(old_open["author"], "user")
+        # on-disk JSON has no prototype-polluted entries and valid message shapes
+        disk_raw = (self.target / "feedback.json").read_text(encoding="utf-8")
+        self.assertNotIn("__proto__", disk_raw)
+        self.assertNotIn("polluted", disk_raw)
+        disk = json.loads(disk_raw)
+        self.assertEqual(disk["schemaVersion"], 2)
+        for n in disk["notes"]:
+            self.assertIn(n["author"], ("user", "agent"))
+            for m in n["messages"]:
+                self.assertIn(m["author"], ("user", "agent"))
+                self.assertIn(set(m.keys()) - {"statusChange"},
+                              ({"id", "author", "version", "text", "createdAt", "updatedAt"},))
 
     def test_health_reports_tool_version(self):
         status, body = http_json(self.base + "/api/health")
@@ -1717,6 +2231,73 @@ class StandaloneServePyTests(unittest.TestCase):
         note = body["data"]["notes"][0]
         self.assertEqual(note["resolution"]["resolvedState"], {"page": "settings", "section": "shortcuts"})
         self.assertNotIn("resolvedRoute", note["resolution"])
+
+    def test_standalone_feedback_roundtrips_messages_author_and_migrates_legacy(self):
+        # 1) legacy note (no messages) served by the standalone serve.py
+        legacy_doc = read_feedback(EXAMPLE / "feedback.json")
+        legacy_doc["notes"] = [
+            {"id": "legacy-m", "status": "open", "createdAt": "2026-01-01T09:00:00.000Z",
+             "updatedAt": "2026-01-01T09:00:00.000Z", "version": "v1", "text": "旧版仅文本",
+             "resolution": None},
+            {"id": "legacy-r", "status": "resolved", "createdAt": "2026-01-01T09:00:00.000Z",
+             "updatedAt": "2026-01-02T09:00:00.000Z", "version": "v1", "text": "旧版已解决",
+             "resolution": {"summary": "已修复", "resolvedInVersion": "v2",
+                            "resolvedAt": "2026-01-02T09:00:00.000Z", "by": "agent"}},
+        ]
+        (self.target / "feedback.json").write_text(
+            json.dumps(legacy_doc, ensure_ascii=False, indent=2), encoding="utf-8")
+        status, body = http_json(self.base + "/api/feedback")
+        self.assertEqual(status, 200, body)
+        notes = {n["id"]: n for n in body["data"]["notes"]}
+        self.assertEqual(notes["legacy-m"]["messages"], [{
+            "id": "msg-1", "author": "user", "version": "v1", "text": "旧版仅文本",
+            "createdAt": "2026-01-01T09:00:00.000Z", "updatedAt": "2026-01-01T09:00:00.000Z"}])
+        self.assertEqual(notes["legacy-r"]["messages"][1], {
+            "id": "msg-2", "author": "agent", "version": "v2", "text": "已修复",
+            "createdAt": "2026-01-02T09:00:00.000Z", "updatedAt": "2026-01-02T09:00:00.000Z",
+            "statusChange": "resolved"})
+        self.assertEqual(notes["legacy-m"]["author"], "user")
+
+        # 2) POST explicit multi-round messages + forbidden keys -> sanitized round-trip
+        payload = {
+            "schemaVersion": 2, "projectId": "servepy-proto",
+            "updatedAt": "2026-01-03T03:04:05.000Z",
+            "notes": [{
+                "id": "note-thread-sa", "status": "open", "author": "agent",
+                "createdAt": "2026-01-02T03:04:05.000Z", "updatedAt": "2026-01-03T03:04:05.000Z",
+                "version": "v1", "text": "Agent 主动提问",
+                "messages": [
+                    {"id": "msg-1", "author": "agent", "version": "v1", "text": "Agent 主动提问",
+                     "createdAt": "2026-01-02T03:04:05.000Z", "updatedAt": "2026-01-02T03:04:05.000Z",
+                     "__proto__": {"x": 1}, "constructor": "bad"},
+                    {"id": "msg-2", "author": "user", "version": "v1", "text": "回复：可以接受",
+                     "createdAt": "2026-01-03T03:00:00.000Z", "updatedAt": "2026-01-03T03:00:00.000Z"},
+                    {"id": "msg-2", "author": "bogus", "text": "重名", "statusChange": "weird"},
+                    {"author": "agent", "text": ""},
+                ],
+                "resolution": None,
+            }],
+        }
+        status, body = http_json(
+            self.base + "/api/feedback", method="POST", body=payload,
+            headers={"Origin": self.base, "Content-Type": "application/json"},
+        )
+        self.assertEqual(status, 200, body)
+        self.assertTrue(body.get("ok"), body)
+        status, body = http_json(self.base + "/api/feedback")
+        self.assertEqual(status, 200, body)
+        note = body["data"]["notes"][0]
+        self.assertEqual(note["author"], "agent")
+        self.assertEqual(note["text"], "Agent 主动提问")
+        self.assertEqual(len(note["messages"]), 3)
+        self.assertEqual([m["author"] for m in note["messages"]], ["agent", "user", "user"])
+        self.assertEqual(len({m["id"] for m in note["messages"]}), 3)
+        for bad in ("__proto__", "constructor", "prototype"):
+            self.assertNotIn(bad, note["messages"][0])
+        self.assertNotIn("statusChange", note["messages"][2])
+        disk = read_feedback(self.target / "feedback.json")
+        self.assertEqual(disk["notes"][0]["messages"][1]["text"], "回复：可以接受")
+        self.assertEqual(disk["notes"][0]["author"], "agent")
 
     def test_concurrent_posts_succeed_without_corruption(self):
         results = []
@@ -2379,14 +2960,20 @@ class HandoffCliTests(unittest.TestCase):
         # Bucket shapes: compact note projection with resolution summary/version/author.
         open_note = payload["open"][0]
         self.assertEqual(set(open_note.keys()),
-                         {"id", "status", "version", "scenario", "scene", "target", "text", "resolution"})
+                         {"id", "status", "author", "version", "scenario", "scene", "target", "text",
+                          "messages", "resolution"})
         self.assertEqual(open_note["id"], "note-open-1")
         self.assertEqual(open_note["status"], "open")
+        self.assertEqual(open_note["author"], "user")
+        self.assertEqual([m["id"] for m in open_note["messages"]], ["msg-1"])
+        self.assertEqual(open_note["messages"][0]["text"], "仍待确认的开放批注")
         self.assertEqual(open_note["target"], "Primary CTA")
         self.assertIsNone(open_note["resolution"])
 
         resolved = payload["resolved"][0]
         self.assertEqual(resolved["id"], "note-resolved-1")
+        self.assertEqual([(m["id"], m["author"], m.get("statusChange")) for m in resolved["messages"]],
+                         [("msg-1", "user", None), ("msg-2", "agent", "resolved")])
         self.assertEqual(resolved["resolution"], {
             "summary": "在 v2 中把卡片间距放大到 16px",
             "resolvedInVersion": "v2",

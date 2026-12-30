@@ -47,6 +47,14 @@ The six immutable shell files are:
 - The shell document always contains the guardrail meta tag; `clean` refuses to delete a folder that lacks it.
 - Workbench notes: Version, Version Manager, Scenario, and Page controls live in each pane header (`#versionA` / `#manage` / `#scenarioA` / `#sceneA` in Pane A; `#versionB` / `#syncToggle` / `#scenarioB` / `#sceneB` in Pane B). Split Compare supports A/B swap, synchronized scenario/page when Sync is ON, independent scenario/page adjustments when Sync is OFF, and smart default pairings (latest vs previous on latest; historical vs latest on history). The shell also exposes viewport presets, Annotate Mode with a compact trigger-modifier selector (`Shift` / `Alt` / `Ctrl` / `Toggle only`, synced with prefs and the Command Palette), status-filtered notes, and a Command Palette. Note cards deliberately omit `.context-chips`; visual context remains captured in `feedback.json` and `export-md`. Clicking a `resolved` note jumps to its `resolvedInVersion` (`vN`), where green controls offer `View v(N-1)` / `Compare v(N-1)↔vN`. Resolved notes may also carry `resolution.resolvedState` for cross-page/section moves. The Notes drawer keeps its bottom-pinned footer (`storage` status + `Copy MD` / `Export MD` / `Export JSON` / `Refresh`) below the list; its filter row carries **Relevant to version** (`#onlyCurrent`, ON by default: raised there, resolved there, or carried forward while `open`/`deferred`/reworked — notes settled in an earlier version stay hidden) and **Visible on page only** (`#onlyVisible`, OFF by default: clipped target rect currently in the demo viewport). Carried-forward cards show `from vN`. Split Compare renders dual status-colored SVG Bezier connectors from demo elements to drawer cards: both pane A and pane B when both contain the element, only the matching pane when deleted/added/relocated, including optional `resolvedState` cross-page moves. Hovering a card spotlights its curves and dims siblings; connectors clear when the drawer closes, pins are off, or a dialog opens. The Add dialog shows location chip, note text, and Save; Edit adds the status picker, shows Resolution summary + Resolved in version only for `resolved` (plus optional moved-to route), Deferral reason only for `deferred` (cleared back to `open`), and direct Delete plus `+ Add another note here`. HTTP persists to `feedback.json`; `file://` falls back to browser storage where supported.
 
+**v1.2.0 workbench behavior (multi-round chat-style annotation):**
+
+- **Centered Tier 2 toolbar**: version/scenario/page controls stay in the pane header, while the action toolbar sits centered above the stage.
+- **Vertical A/B compare**: Split Compare stacks the two panes vertically when the viewport is narrow (or when the user chooses the vertical layout), keeping both demos and the connector layer usable.
+- **Always-visible notes sidebar**: the notes list stays pinned beside the stage instead of hiding in an off-canvas drawer, so review history and connectors update live.
+- **Historical-version tinted read-only preview**: viewing an older version (e.g. `v1` while `v3` exists) renders the demo with a tinted, read-only overlay so nobody annotates a historical snapshot by mistake.
+- **Locked historical message rounds**: earlier conversation rounds (`messages[0..n-1]`) are rendered read-only in the note card; only the newest round is editable, and new rounds are appended by the user or an Agent (`reply` / `add-note`) without ever rewriting earlier ones.
+
 ## 2. `protobench.config.js`
 
 A plain JavaScript assignment with a pure-JSON literal: `window.ProtobenchConfig = { ... };`. No functions, no `undefined`, no trailing commas — so both `file://` and the Python CLI can read it cleanly. `protobench init` writes a fully populated starter; edit it to add versions, scenarios, viewports, or catalog entries. `protobench digest <dir> --write` keeps `versions[].digest` in sync.
@@ -377,7 +385,27 @@ Single source of truth on disk for every review note. Only the workbench (`serve
         "resolvedInVersion": "v2",
         "resolvedAt": "2026-01-01T09:40:00.000Z",
         "by": "agent"
-      }
+      },
+      "author": "user",
+      "messages": [
+        {
+          "id": "msg-1",
+          "author": "user",
+          "version": "v1",
+          "text": "Primary action is hidden on narrow widths.",
+          "createdAt": "2026-01-01T09:12:00.000Z",
+          "updatedAt": "2026-01-01T09:12:00.000Z"
+        },
+        {
+          "id": "msg-2",
+          "author": "agent",
+          "version": "v2",
+          "text": "v2 keeps Compose pinned in the toolbar below 1024px.",
+          "createdAt": "2026-01-01T09:40:00.000Z",
+          "updatedAt": "2026-01-01T09:40:00.000Z",
+          "statusChange": "resolved"
+        }
+      ]
     },
     {
       "id": "note-002",
@@ -391,7 +419,18 @@ Single source of truth on disk for every review note. Only the workbench (`serve
       "text": "Card density feels cramped at 1280×800.",
       "state": { "page": "board", "section": "cards", "scenario": "crowded" },
       "anchor": { "noteId": "board-card-7", "noteLabel": "Task card #7", "tag": "article", "x": 0.4, "y": 0.6, "path": [1, 0, 3], "scroll": [[0, 0, 120]], "rect": { "x": 320, "y": 180, "width": 280, "height": 112 }, "viewport": { "width": 1280, "height": 800, "dpr": 1 }, "styles": {}, "stateAnchors": {} },
-      "resolution": null
+      "resolution": null,
+      "author": "user",
+      "messages": [
+        {
+          "id": "msg-1",
+          "author": "user",
+          "version": "v2",
+          "text": "Card density feels cramped at 1280×800.",
+          "createdAt": "2026-01-01T09:20:00.000Z",
+          "updatedAt": "2026-01-01T09:20:00.000Z"
+        }
+      ]
     }
   ]
 }
@@ -408,7 +447,9 @@ Single source of truth on disk for every review note. Only the workbench (`serve
 | `scenario` | Scenario id active when the note was created. |
 | `viewport` | `{ preset, width, height }` of the review pane. |
 | `scene` | Human-readable `page / section` label. |
-| `text` | The reviewer's comment. |
+| `text` | The reviewer's comment. Always synced with `messages[0].text` so legacy readers and compact card tooltips keep working. |
+| `author` | `"user"` \| `"agent"` — who opened the note (defaults from `messages[0].author`, else `"user"`). |
+| `messages` | Ordered multi-round conversation (v1.2.0). Each message: `id` (unique within the note, e.g. `msg-1`), `author` (`"user"` \| `"agent"`), `version` (`"vN"` or `null`), `text` (non-empty, ≤ 4000 chars), `createdAt` / `updatedAt` (ISO-8601 UTC ms), optional `statusChange` (`"open"` \| `"resolved"` \| `"deferred"`). Legacy schemaVersion 2 notes without `messages` auto-migrate on load: `msg-1` from the note's original text/author/version and, when `resolution.summary` is non-empty, `msg-2` from the resolution record (`statusChange` set for `resolved`/`deferred`). New rounds are **appended**, never overwritten. |
 | `state` | JSON snapshot returned by `ProtobenchDemo.current()` at annotation time; replayed through `restore(state)` when jumping back. |
 | `anchor` | Visual/structural context captured automatically (see section 4). Legacy notes written with `target`/`visual`/`comment`/`page`/`section` are normalized to this shape on load. |
 | `resolution` | `null` while `open`; otherwise `{ summary, resolvedInVersion, resolvedAt, by, resolvedState? }`. `resolvedState` is optional `{ page, section?, ...customState }` for a cross-page/section relocation; custom interactive state keys (`drawerOpen`, `selectedId`, `filter`, `loggedIn`, …) are preserved as bounded plain JSON and restored together with the route when the resolved note is clicked. |
@@ -434,6 +475,27 @@ Single source of truth on disk for every review note. Only the workbench (`serve
 `resolution` fields: `summary` (Agent revision summary or deferral reason), `resolvedInVersion` (`"vN"`, or `null`/omitted for deferrals outside a version), `resolvedAt` (ISO-8601 UTC), `by` (`"agent"` or `"user"`), and optional `resolvedState` (`{ "page": "...", "section": "..." }` or just `{ "page": "..." }`, plus any custom plain-JSON interactive state keys such as `drawerOpen` / `selectedId` / `filter` / `loggedIn`, safely bounded and stripped of forbidden keys) when an element moved to a different page/section; `export-md` and `handoff --json` include it (extra keys render as a `Resolved state` line). `resolve --status resolved|deferred` **requires** a non-empty `--summary`; `resolve --status open` clears `resolution` back to `null`.
 
 `notes` and `export-md` never rewrite `feedback.json`; only `resolve` and the served workbench do. `export-md` renders Markdown on demand and never stores it.
+
+### Multi-round conversation (`messages`, v1.2.0)
+
+Every note is a small chat thread:
+
+```json
+{
+  "author": "user",
+  "messages": [
+    { "id": "msg-1", "author": "user", "version": "v1", "text": "CTA contrast is too low.", "createdAt": "2026-01-01T09:12:00.000Z", "updatedAt": "2026-01-01T09:12:00.000Z" },
+    { "id": "msg-2", "author": "agent", "version": "v2", "text": "Raised contrast to 4.6:1.", "createdAt": "2026-01-01T09:40:00.000Z", "updatedAt": "2026-01-01T09:40:00.000Z", "statusChange": "resolved" },
+    { "id": "msg-3", "author": "user", "version": "v2", "text": "Looks good, but the hover state is still flat.", "createdAt": "2026-01-01T10:05:00.000Z", "updatedAt": "2026-01-01T10:05:00.000Z" },
+    { "id": "msg-4", "author": "agent", "version": "v3", "text": "Added a hover ring + focus border.", "createdAt": "2026-01-01T10:30:00.000Z", "updatedAt": "2026-01-01T10:30:00.000Z", "statusChange": "resolved" }
+  ]
+}
+```
+
+- **Backward compatibility**: schemaVersion stays `2`. Legacy notes without `messages` (or with an empty list) are migrated on read in both `protobench.py` and `serve.py`; nothing is rewritten until the next mutation.
+- **Sanitizing**: `author`/`message.author` must be `"user"`/`"agent"` (invalid → `"user"`); message text is bounded to 4000 chars and dropped when empty; ids are normalized/unique; at most 200 messages per note; forbidden keys (`__proto__`, `constructor`, `prototype`) are stripped; `statusChange` is kept only for valid statuses; `note.text` is re-synced with `messages[0].text`.
+- **Appending rounds**: `resolve --summary` appends a new message carrying `statusChange`; `reply` appends a message (optionally with `--status`); `add-note` starts a new thread with `msg-1`. Earlier rounds are never edited or removed.
+- **Status and `resolution`** stay in sync with the latest round: `resolved`/`deferred` set `resolution` from the newest summary; `open` clears `resolution` to `null` while the full history remains in `messages`.
 
 ## 6. CLI Reference
 
@@ -512,21 +574,31 @@ The default `_screenshots/` destination lives inside the workbench root (already
 
 ### `notes <dir> [--status all|open|resolved|deferred] [--version vN] [--json]`
 
-Lists review notes from `feedback.json`. Default `--status all`. `--version` filters by the version the note was created against. `--json` prints the filtered raw v2 JSON for scripts; the default output is a human-readable per-note summary (status, scene, target, text, resolution).
+Lists review notes from `feedback.json`. Default `--status all`. `--version` filters by the version the note was created against. `--json` prints the filtered raw v2 JSON for scripts (including `author` and `messages`); the default output is a human-readable per-note summary (status, scene, target, text, the full multi-round `messages` conversation, and resolution).
 
 ### `resolve <dir> <note-id> --status resolved|deferred|open [--summary "..."] [--in-version vN] [--resolved-route page[/section]] [--by agent|user]`
 
 Changes a note's status and writes `updatedAt` plus the `resolution` object (`summary`, `resolvedInVersion`, `resolvedAt`, `by`, and optional `resolvedState`). `--summary` is required (non-empty) for `resolved`/`deferred`. `--in-version` sets `resolvedInVersion` (default `null`); `--by` defaults to `agent`. With `--status resolved`, optional `--resolved-route <page[/section]>` records `resolvedState` (`{page}` or `{page, section}`); without it, any existing `resolvedState` is preserved. `--status open` clears `resolution` to `null` (and `--resolved-route` is only valid on `resolved`).
 
+**v1.2.0 multi-round behavior**: existing `messages` are normalized first; whenever `--summary` is provided and non-empty, a **new independent message** is appended to `note.messages` (`{ id, author: by, version: in_version || latest configured version, text, createdAt, updatedAt, statusChange: status }`). Earlier rounds are never overwritten, so `resolve` → user `reply` → `resolve` produces a four-message thread.
+
+### `reply <dir> <note-id> --text "..." [--version vN] [--by agent|user] [--status open|resolved|deferred] [--resolved-route page[/section]]`
+
+Appends a new independent round message to `note.messages`. `--text` is required (non-empty) and bounded to 4000 chars. `--by` defaults to `agent`; `--version` defaults to the latest configured version. When `--status` is given, `note.status` is updated, `statusChange` is attached to the appended message, and `resolution` is kept in sync: `resolved`/`deferred` set `resolution` (`{ summary: text, resolvedInVersion: version, resolvedAt, by, resolvedState? }`), while `open` clears `resolution` to `null` and keeps every earlier round. `--resolved-route` is accepted only with `--status resolved` (and preserves any existing `resolvedState` when omitted on a re-resolve).
+
+### `add-note <dir> --text "..." [--version vN] [--page <page>] [--section <section>] [--scenario <scenario>] [--target <data-pb-id>] [--label "..."] [--status open|resolved|deferred] [--by agent|user]`
+
+Lets Agents (or scripts) proactively create a new review note — e.g. highlight a change or ask the reviewer to confirm a control/page after an iteration. Defaults: `--by agent`, `--version` = latest configured version (required when `protobench.config.js` has no `versions`), `--scenario` = config `defaultScenario` or `"normal"`, `--status open`. `--text` must be non-empty. `scene` resolves from the catalog entry matching `(page, section)` (falling back to `page / section` or `page`). `state` becomes `{ page, section?, scenario }` when `--page` is given; `anchor` becomes `{ noteId: target, noteLabel: label || target }` with `--target`, `{ noteLabel: label }` with only `--label`, or `{}` for page-level notes. The note starts with `messages: [{ id: "msg-1", author: by, version, text, createdAt, updatedAt, statusChange? }]`, `author: by`, `text`, and a matching `resolution` (`null` for `open`; `{ summary: text, resolvedInVersion: version, resolvedAt, by }` for `resolved`; `resolvedInVersion: null` for `deferred`). Prints the created note id and summary and saves `feedback.json`.
+
 ### `export-md <dir> [--status all|open|resolved|deferred] [--version vN] [--out -|<path>]`
 
-Renders a structured Markdown report from `feedback.json` on demand. Default `--out -` writes to stdout; `--out <path>` writes that file. It **never** auto-writes `feedback.md`; there is no stored rendered copy.
+Renders a structured Markdown report from `feedback.json` on demand. Default `--out -` writes to stdout; `--out <path>` writes that file. Each note includes a **Conversation** section listing every round in `messages` (author, version, optional `status →` change, text). It **never** auto-writes `feedback.md`; there is no stored rendered copy.
 
 ### `handoff <dir> [--approved vN] [--write-config] [--out -|<path>] [--screenshots] [--screenshots-dir <path>] [--viewports 1440x900] [--json]`
 
 Emits the final **UI Handoff** decision packet after a version is approved. It validates `protobench.config.js`, resolves the approved version (`--approved vN` must exist in `versions[]`; otherwise `approvedVersion` from config, else the last version), and reports that version's `digestStatus` (`ok` / `drift` / `unhashed`). Feedback notes are partitioned into `open`, `resolved` (design decisions with their Agent resolution summary, resolution version and author), and `deferred` (a `- [ ]` backlog with rationale). Any leftover open notes produce a prominent warning block. `specRefs` from config are listed under Linked spec docs.
 
-- **Output:** Markdown to stdout by default (`--out -` or omitted; zero files written). `--out <path>` writes the Markdown atomically and prints a confirmation (plus a warning when the path resolves inside `<dir>`, which `clean` would delete). `--json` emits structured JSON (`projectId`, `title`, `approvedVersion`, `approvedLabel`, `approvedEntry`, `versions`, `specRefs`, `counts`, `open`, `resolved`, `deferred`, `screenshots`, `generatedAt`) to stdout or to `--out`.
+- **Output:** Markdown to stdout by default (`--out -` or omitted; zero files written). `--out <path>` writes the Markdown atomically and prints a confirmation (plus a warning when the path resolves inside `<dir>`, which `clean` would delete). `--json` emits structured JSON (`projectId`, `title`, `approvedVersion`, `approvedLabel`, `approvedEntry`, `versions`, `specRefs`, `counts`, `open`, `resolved`, `deferred`, `screenshots`, `generatedAt`) to stdout or to `--out`. Each note item in `open`/`resolved`/`deferred` carries `id`, `status`, `author`, `version`, `scenario`, `scene`, `target`, `text`, `messages` (all rounds) and `resolution`; the Markdown packet lists any follow-up rounds under the note (`Conversation:` bullets).
 - `--write-config` stores `approvedVersion` in `protobench.config.js` via the same serializer as `digest --write`, preserving leading Phase-0 comments and trailing code.
 - `--screenshots` captures clean pure-Demo PNGs of only the approved version (first scenario, all catalog pages, `--viewports` defaulting to `1440x900`, using the same CDP engine as `screenshot`). Destination: `--screenshots-dir <path>` if given; else `<out_file.parent>/<project_slug>-handoff-<vN>/` when `--out` is a file; else `<dir>/_screenshots/handoff-<vN>/`. Markdown/JSON links are recorded relative to the `--out` file's parent (or to `<dir>`).
 - The packet ends with an implementation & cleanup checklist: sync linked docs once, keep `<dir>` alive while coding, verify production against the approved entry (minor tweaks directly; a new scoped prototype only for a structural fork), then `clean <dir> --dry-run` → `clean <dir> --yes`.
