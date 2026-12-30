@@ -188,7 +188,7 @@
       threadBadgeUser: '我', threadBadgeAgent: 'Agent',
       deletedTimes: '{n} 次修改',
       readOnlyNote: '只读', editRoundTitle: '编辑这条回复', deleteRound: '删除这条回复',
-      editorStatusChangeNote: '修改状态会追加一条带状态标记的消息，历史记录全部保留',
+      editorStatusChangeNote: '仅切换状态不会追加消息；填写文字后会追加一条带状态标记的消息，历史记录全部保留',
       editorRoundOpen: '重开', editorRoundResolved: '标记为已解决', editorRoundDeferred: '标记为暂缓',
       editorRoundStatus: '状态变更',
       editorReplyToNote: '回复并补充一条消息（历史记录全部保留）',
@@ -203,10 +203,16 @@
       editorAdd: '添加批注', editorEdit: '编辑批注', editorDeleteTitle: '删除这条批注？',
       editorSave: '保存批注', editorSaveEdit: '保存修改', editorConfirmDelete: '确认删除',
       editorTextPlaceholder: '写下你想调整的地方…',
+      editorReplyRoundPlaceholder: '编辑这条回复…',
+      editorResolveOptionalPlaceholder: '可选：填写解决说明（留空则仅切换状态）…',
+      editorDeferredOptionalPlaceholder: '可选：填写暂缓原因（留空则仅切换状态）…',
+      editorReplyOpenPlaceholder: '写下补充回复或调整说明…',
+      editorReplyRoundLabel: '编辑回复',
       editorStatus: '状态', editorResolution: '解决说明', editorDeferral: '暂缓原因', editorResolvedIn: '在哪个版本解决',
       editorResolvedInNone: '不指定版本', editorResolutionPlaceholder: '简要说明如何解决…',
       editorDeferralPlaceholder: '简要说明为何暂缓…',
       editorRequired: '请填写批注内容',
+      editorEmpty: '内容不能为空：请填写回复，或切换状态以仅更新状态',
       editorContext: '位置',
       resolutionTitle: '解决说明', resolvedIn: '解决于', byAgent: 'Agent', byUser: '用户',
       resView: '回看 {v}', resCompare: '对比 {a}↔{b}',
@@ -404,7 +410,7 @@
       threadBadgeUser: 'You', threadBadgeAgent: 'Agent',
       deletedTimes: 'edited {n}×',
       readOnlyNote: 'Read-only', editRoundTitle: 'Edit this reply', deleteRound: 'Delete this reply',
-      editorStatusChangeNote: 'Changing status appends a status-tagged message; history is preserved',
+      editorStatusChangeNote: 'Switching status alone adds no message; adding text appends one status-tagged message and history is preserved',
       editorRoundOpen: 'Reopen', editorRoundResolved: 'Mark resolved', editorRoundDeferred: 'Mark deferred',
       editorRoundStatus: 'Status change',
       editorReplyToNote: 'Reply with a new message (history is preserved)',
@@ -419,10 +425,16 @@
       editorAdd: 'Add note', editorEdit: 'Edit note', editorDeleteTitle: 'Delete this note?',
       editorSave: 'Save note', editorSaveEdit: 'Save changes', editorConfirmDelete: 'Delete',
       editorTextPlaceholder: 'Describe what should change…',
+      editorReplyRoundPlaceholder: 'Edit this reply…',
+      editorResolveOptionalPlaceholder: 'Optional: describe the resolution (leave blank to only change status)…',
+      editorDeferredOptionalPlaceholder: 'Optional: explain why this is deferred (leave blank to only change status)…',
+      editorReplyOpenPlaceholder: 'Write a reply or follow-up…',
+      editorReplyRoundLabel: 'Edit reply',
       editorStatus: 'Status', editorResolution: 'Resolution', editorDeferral: 'Deferral reason', editorResolvedIn: 'Resolved in version',
       editorResolvedInNone: 'No specific version', editorResolutionPlaceholder: 'Brief summary of how it was resolved…',
       editorDeferralPlaceholder: 'Brief reason for deferring…',
       editorRequired: 'Please enter a note',
+      editorEmpty: 'Nothing to save: enter a reply, or switch the status to change status only',
       editorContext: 'Location',
       resolutionTitle: 'Resolution', resolvedIn: 'Resolved in', byAgent: 'Agent', byUser: 'User',
       resView: 'View {v}', resCompare: 'Compare {a}↔{b}',
@@ -1542,7 +1554,12 @@
       note.text = msgs[0].text;
     }
     if (note.status === 'resolved' || note.status === 'deferred') {
-      note.resolution = resolutionFromMessages(note, note.status, note.resolution);
+      // Status-only transitions (card switcher, empty Editor submit, CLI
+      // `resolve` without --summary) leave no status-tagged round behind.
+      // Their resolution object is authoritative: keep it as-is instead of
+      // re-deriving (and wiping) it from an older round. Only derive when the
+      // note carries no resolution at all (e.g. a hand-written payload).
+      if (!note.resolution) note.resolution = resolutionFromMessages(note, note.status, null);
     } else {
       note.resolution = null;
     }
@@ -3459,28 +3476,33 @@
   }
 
   function buildResolutionCallout(note, card) {
-    if (!note.resolution) return null;
+    if (!note.resolution || (note.status !== 'resolved' && note.status !== 'deferred')) return null;
     const isDeferred = note.status === 'deferred';
     // The resolution summary is typically already rendered as a chat round in
     // .note-thread. When an identical message exists there, collapse this block
     // into a compact metadata/navigation action bar instead of duplicating it.
     const summary = String(note.resolution.summary == null ? '' : note.resolution.summary).trim();
     const duplicateSummary = !!summary && noteMessages(note).some(msg => String(msg.text == null ? '' : msg.text).trim() === summary);
-    const wrap = el('div', { class: 'resolution-callout' + (isDeferred ? ' deferred-view' : '') + (duplicateSummary ? ' is-compact' : '') });
+    const resId = note.resolution.resolvedInVersion;
+    const target = resId ? resolvedJumpTarget(note) : null;
+    const movedLabel = resId && target ? resolvedMovedPage(note, target.resVer) : '';
+    // A deferred note without a summary has nothing to explain (the card header
+    // already shows the 暂缓 badge): omit the empty box unless a resolving
+    // version/jump applies.
+    if (isDeferred && !summary && !resId) return null;
+    const compact = duplicateSummary || !summary || isDeferred;
+    const wrap = el('div', { class: 'resolution-callout' + (isDeferred ? ' deferred-view' : '') + (compact ? ' is-compact' : '') });
     const head = el('div', { class: 'res-head' });
     head.append(el('span', { text: '✓ ' + t('resolutionTitle') }));
     head.append(el('span', { class: 'res-by', text: note.resolution.by === 'agent' ? t('byAgent') : t('byUser') }));
     wrap.append(head);
-    if (summary && !duplicateSummary) wrap.append(el('div', { class: 'res-summary', text: note.resolution.summary }));
-    const resId = note.resolution.resolvedInVersion;
+    if (summary && !duplicateSummary && !isDeferred) wrap.append(el('div', { class: 'res-summary', text: note.resolution.summary }));
     if (resId) {
-      const target = resolvedJumpTarget(note);
       const resVer = lookupVersion(resId);
       // Static version pill: "解决于 v12".
       wrap.append(el('div', { class: 'res-ver-row' },
         el('span', { class: 'res-ver-tag', title: resVer ? versionTitle(resVer) : resId }, `${t('resolvedIn')} `, el('b', { text: resId }))
       ));
-      const movedLabel = target ? resolvedMovedPage(note, target.resVer) : '';
       if (movedLabel) {
         wrap.append(el('div', { class: 'res-moved-row' },
           el('span', { class: 'res-moved-tag', title: t('resMoved', { v: resId, page: movedLabel }) }, t('resMoved', { v: resId, page: movedLabel }))
@@ -3546,10 +3568,13 @@
   }
 
   /* ---- chat-round mutations (all guarded by isDrawerInteractive) ---- */
-  // Append a new user round in the latest version. Replying to a resolved or
-  // deferred note reopens it (statusChange:'open'), clears `resolution` and
-  // keeps every prior round — including agent resolutions — intact.
-  function appendUserMessage(note, text) {
+  // Append a new user round in the latest version. By default (inline card
+  // Reply) replying to a resolved or deferred note reopens it
+  // (statusChange:'open'), clears `resolution` and keeps every prior round —
+  // including agent resolutions — intact. `reopen:false` appends a plain user
+  // round and leaves the note's status + resolution alone (the Editor's
+  // unchanged-status save); see `appendUserRoundKeepingStatus`.
+  function appendUserMessage(note, text, { reopen = true } = {}) {
     const value = String(text == null ? '' : text).trim();
     if (!value) return null;
     const latestId = latestVersionId();
@@ -3557,43 +3582,80 @@
     const msgs = noteMessages(note);
     const msg = { id: nextMessageId(note), author: 'user', version: latestId, text: value.slice(0, NOTE_MAX), createdAt: now, updatedAt: now };
     const wasSettled = note.status === 'resolved' || note.status === 'deferred';
-    if (wasSettled) { msg.statusChange = 'open'; note.status = 'open'; }
+    if (wasSettled && reopen) { msg.statusChange = 'open'; note.status = 'open'; }
     msgs.push(msg);
     syncNoteLegacyFields(note);
     note.updatedAt = now;
+    return msg;
+  }
+  // Append ONE plain user round (no statusChange, status untouched) to a
+  // settled note whose status the user chose to keep unchanged in the Editor.
+  // `resolution` stays authoritative and is updated in place: `summary` takes
+  // the text (truncated to RES_MAX), `resolvedInVersion` follows the picker for
+  // `resolved` (unchanged/null for `deferred`), `resolvedState` is preserved
+  // only when `resolvedInVersion` did not move, `resolvedAt`/`by` reflect this
+  // edit.
+  function appendUserRoundKeepingStatus(note, text, resolvedIn = null) {
+    if (note.status !== 'resolved' && note.status !== 'deferred') return null;
+    const msg = appendUserMessage(note, text, { reopen: false });
+    if (!msg) return null;
+    const prevRes = note.resolution || {};
+    const prevResolvedIn = note.status === 'resolved' ? (prevRes.resolvedInVersion || null) : null;
+    const nextResolvedIn = note.status === 'resolved'
+      ? (typeof resolvedIn === 'string' && resolvedIn ? resolvedIn.slice(0, 80) : prevResolvedIn)
+      : null;
+    const out = {
+      summary: msg.text.slice(0, RES_MAX),
+      resolvedInVersion: nextResolvedIn,
+      resolvedAt: nowIso(),
+      by: 'user'
+    };
+    if (note.status === 'resolved' && prevRes.resolvedState && typeof prevRes.resolvedState === 'object' && prevResolvedIn === nextResolvedIn) {
+      const st = sanitizeState(prevRes.resolvedState);
+      if (st) out.resolvedState = st;
+    }
+    note.resolution = normalizeResolution(out);
+    note.updatedAt = msg.createdAt;
+    syncNoteLegacyFields(note);
     return msg;
   }
   // Change a note's status: appends a status-tagged user round when the note
   // already has rounds in the latest version, keeping the whole history.
   function changeNoteStatus(note, status, { summary = null, resolvedIn = null } = {}) {
     if (!note || !STATUS_SET.has(status)) return false;
-    if (note.status === status) return false;
+    const summaryText = String(summary == null ? '' : summary).trim().slice(0, RES_MAX);
+    const prev = note.resolution || null;
+    const prevResolvedIn = status === 'resolved' ? ((prev && prev.resolvedInVersion) || null) : null;
+    const nextResolvedIn = status === 'resolved'
+      ? (typeof resolvedIn === 'string' && resolvedIn ? resolvedIn.slice(0, 80) : null)
+      : null;
+    const statusChanged = note.status !== status;
+    const resolvedInChanged = status === 'resolved' && nextResolvedIn !== prevResolvedIn;
+    // No-op when neither status nor (for resolved) the resolving version moves.
+    if (!statusChanged && !resolvedInChanged) return false;
     const latestId = latestVersionId();
     const now = nowIso();
-    const prev = note.resolution || null;
     const nextStatus = status;
     const msgs = noteMessages(note);
-    let tagged = null;
-    // Every status transition appends its own tagged round so the chat history
-    // records when the state changed. The round text is the resolution summary
-    // (resolved/deferred) or a localized reopen marker.
-    const summaryText = String(summary == null ? '' : summary).trim().slice(0, RES_MAX);
-    const taggedText = nextStatus === 'open'
-      ? (summaryText || t('noteReopened'))
-      : (summaryText || statusLabel(nextStatus));
-    tagged = {
-      id: nextMessageId(note),
-      author: 'user', version: latestId,
-      text: taggedText, createdAt: now, updatedAt: now,
-      statusChange: nextStatus
-    };
-    msgs.push(tagged);
+    // A status-tagged round is appended ONLY when the caller supplied real
+    // summary text. Status-only transitions (card status buttons, an empty
+    // Editor submit, CLI `resolve` without --summary) never fabricate a
+    // placeholder round; the state lives on note.status / note.resolution.
+    if (summaryText) {
+      const tagged = {
+        id: nextMessageId(note),
+        author: 'user', version: latestId,
+        text: summaryText, createdAt: now, updatedAt: now,
+        statusChange: nextStatus
+      };
+      msgs.push(tagged);
+    }
     note.status = nextStatus;
     note.updatedAt = now;
     // Maintain the legacy resolution object.
     if (nextStatus === 'resolved' || nextStatus === 'deferred') {
       const prevRes = prev || {};
-      const resIn = nextStatus === 'deferred' ? null : (resolvedIn !== null && resolvedIn !== undefined ? (resolvedIn || null) : (prevRes.resolvedInVersion || latestId));
+      const resIn = nextStatus === 'deferred' ? null : (nextResolvedIn || (statusChanged ? (prevRes.resolvedInVersion || latestId) : null));
       const out = {
         summary: (summaryText || (prevRes.summary || '')).slice(0, RES_MAX),
         resolvedInVersion: resIn,
@@ -4158,13 +4220,10 @@
   const editorTitle = $('#editorTitle');
   const editorContext = $('#context');
   const editorText = $('#editorText');
-  const resolutionSummary = $('#resolutionSummary');
-  const resolutionRow = $('#resolutionRow');
   const resolvedInRow = $('#resolvedInRow');
   const resolvedInVersion = $('#resolvedInVersion');
   const statusRow = $('#statusRow');
   const editorStatusLabel = $('#statusLabel');
-  const resolutionLabel = $('#resolutionLabel');
   const resolvedInLabel = $('#resolvedInLabel');
   const editorDeletePreview = $('#editorDeletePreview');
   const editorError = $('#editorError');
@@ -4190,13 +4249,23 @@
     const confirmingRoundDelete = !!(editing && note && editorDeleteRoundId && canDeleteRound(note, editorDeleteRoundId));
     editorFields.hidden = mode === 'delete' || readOnlyMode || confirmingRoundDelete;
     statusRow.hidden = !editing || !interactive || confirmingRoundDelete;
-    const showResolution = editing && interactive && !confirmingRoundDelete && (editorStatusChoice === 'resolved' || editorStatusChoice === 'deferred');
+    // The editor carries ONE textarea (#editorText). When appending in Edit
+    // mode its placeholder explains what the text means for the chosen status;
+    // the separate resolution/deferral box was removed.
     const resolving = editorStatusChoice === 'resolved';
-    resolutionRow.hidden = !showResolution;
     resolvedInRow.hidden = !(editing && interactive && !confirmingRoundDelete && resolving);
     if (editing) {
-      resolutionLabel.textContent = resolving ? t('editorResolvedLabel') : t('editorDeferredLabel');
-      resolutionSummary.placeholder = resolving ? t('editorResolutionPlaceholder') : t('editorDeferralPlaceholder');
+      if (editorEditingRoundId) {
+        editorText.placeholder = t('editorReplyRoundPlaceholder');
+        editorText.setAttribute('aria-label', t('editorReplyRoundLabel'));
+      } else {
+        editorText.placeholder = editorStatusChoice === 'resolved' ? t('editorResolveOptionalPlaceholder')
+          : editorStatusChoice === 'deferred' ? t('editorDeferredOptionalPlaceholder')
+          : t('editorReplyOpenPlaceholder');
+        editorText.setAttribute('aria-label', editorStatusChoice === 'resolved' ? t('editorResolvedLabel')
+          : editorStatusChoice === 'deferred' ? t('editorDeferredLabel')
+          : t('editorResponseLabel'));
+      }
       resolvedInLabel.textContent = t('editorResolvedIn');
       editorStatusLabel.textContent = t('editorStatus');
       // Reflect the chosen status on the #statusPicker segmented buttons.
@@ -4325,7 +4394,6 @@
     editorText.setAttribute('aria-label', effectiveEditing ? t('editorResponseLabel') : t('editorTextLabel'));
     editorText.value = '';
     editorStatusChoice = effectiveEditing ? (note.status || 'open') : 'open';
-    resolutionSummary.value = effectiveEditing ? (note.resolution?.summary || '') : '';
     // Only available (non-hidden, non-missing) versions can be chosen.
     const available = availableVersions();
     resolvedInVersion.replaceChildren(makeOption(t('editorResolvedInNone'), ''), ...available.map(v => makeOption(versionTitle(v), v.id)));
@@ -4495,35 +4563,52 @@
     }
     // mode === 'edit' (trigger-click on a note that carries rounds) ----
     if (editingRoundId) {
-      // Editing a specific latest-version user round: only that round changes,
-      // no new round is appended.
+      // Editing a specific latest-version user round: only that round changes;
+      // a changed status picker is applied as a status-only transition (never
+      // as a fabricated placeholder round).
       if (!text) { editorError.textContent = t('messageEmpty'); editorText.focus(); return; }
       if (text.length > NOTE_MAX) { editorError.textContent = t('messageEmpty'); return; }
       const msg = noteMessages(note).find(m => m.id === editingRoundId);
       if (!msg || !messageEditable(note, msg)) { editorError.textContent = t('historyReadOnlyHint'); return; }
-      if (msg.text !== text) {
-        msg.text = text;
-        msg.updatedAt = nowIso();
-        note.updatedAt = msg.updatedAt;
-      }
+      editNoteMessage(note, editingRoundId, text);
       editorEditingRoundId = null;
-      // The picker can still move the status afterwards (adds a tagged round).
       if (editorStatusChoice && editorStatusChoice !== note.status) {
-        const resSummary = (editorStatusChoice === 'resolved' || editorStatusChoice === 'deferred') ? resolutionSummary.value.trim() : '';
-        changeNoteStatus(note, editorStatusChoice, { summary: resSummary, resolvedIn: editorStatusChoice === 'resolved' ? (resolvedInVersion.value || null) : null });
+        changeNoteStatus(note, editorStatusChoice, { resolvedIn: editorStatusChoice === 'resolved' ? (resolvedInVersion.value || null) : null });
       } else {
         syncNoteLegacyFields(note);
       }
     } else {
-      // Reply: append a new user round in the latest version (history untouched).
-      if (!text) { editorError.textContent = t('messageEmpty'); editorText.focus(); return; }
+      // Appending from Edit mode: ONE textarea drives both the message and the
+      // status. Status-only changes append nothing; real text + a status
+      // change appends exactly one status-tagged user round. Real text with
+      // the picker left on the note's CURRENT status never flips the status
+      // behind the visible picker: on `open` it is a regular reply; on a
+      // settled `resolved`/`deferred` note it appends ONE plain user round
+      // (no statusChange) and updates the resolution summary in place.
       if (text.length > NOTE_MAX) { editorError.textContent = t('editorRequired'); return; }
-      const appended = appendUserMessage(note, text);
-      if (!appended) { editorError.textContent = t('editorRequired'); return; }
-      // Optional status change in the same submit: appends its own tagged round.
-      if (editorStatusChoice && editorStatusChoice !== note.status) {
-        const resSummary = (editorStatusChoice === 'resolved' || editorStatusChoice === 'deferred') ? resolutionSummary.value.trim() : '';
-        changeNoteStatus(note, editorStatusChoice, { summary: resSummary, resolvedIn: editorStatusChoice === 'resolved' ? (resolvedInVersion.value || null) : null });
+      const targetStatus = editorStatusChoice || note.status || 'open';
+      const statusChanged = targetStatus !== note.status;
+      const resolvedIn = targetStatus === 'resolved' ? (resolvedInVersion.value || null) : null;
+      const prevResolvedIn = note.status === 'resolved' ? (note.resolution?.resolvedInVersion || null) : null;
+      const resolvedInChanged = targetStatus === 'resolved' && note.status === 'resolved' && resolvedIn !== prevResolvedIn;
+      let appended = null;
+      if (text && statusChanged) {
+        changeNoteStatus(note, targetStatus, { summary: text, resolvedIn });
+      } else if (!text && (statusChanged || resolvedInChanged)) {
+        changeNoteStatus(note, targetStatus, { resolvedIn });
+      } else if (text) {
+        if (note.status === 'resolved' || note.status === 'deferred') {
+          // Unchanged settled status: keep the status the picker shows.
+          appended = appendUserRoundKeepingStatus(note, text, resolvedInChanged ? resolvedIn : null);
+        } else {
+          // Unchanged open status: regular reply round.
+          appended = appendUserMessage(note, text);
+        }
+        if (!appended) { editorError.textContent = t('editorRequired'); return; }
+      } else {
+        editorError.textContent = t('editorEmpty');
+        editorText.focus();
+        return;
       }
     }
     note.updatedAt = nowIso();

@@ -2427,10 +2427,9 @@ def cmd_resolve(args: argparse.Namespace) -> int:
     status = args.status
     summary = args.summary
     resolved_route = getattr(args, "resolved_route", None)
-    if status in ("resolved", "deferred") and (summary is None or not str(summary).strip()):
-        raise SystemExit(
-            f"error: --summary is required (non-empty) when setting --status {status}."
-        )
+    # An omitted / blank --summary is a status-only transition: it updates
+    # status + resolution without fabricating a placeholder round message.
+    summary_text = str(summary).strip() if summary is not None else ""
     if status == "deferred" and resolved_route is not None:
         raise SystemExit("error: --resolved-route is only valid with --status resolved.")
     if status == "open" and resolved_route is not None:
@@ -2468,8 +2467,16 @@ def cmd_resolve(args: argparse.Namespace) -> int:
         resolved_version = _default_version_id(cfg)
     existing_resolution = match.get("resolution") if isinstance(match.get("resolution"), dict) else {}
     if status in ("resolved", "deferred"):
+        prev_summary = ""
+        if isinstance(existing_resolution.get("summary"), str):
+            prev_summary = existing_resolution["summary"].strip()
+        keep_prev_summary = (
+            status == "deferred"
+            or match.get("status") in ("resolved", "deferred")
+            or args.in_version is not None
+        )
         new_resolution: Dict[str, Any] = {
-            "summary": str(summary).strip(),
+            "summary": summary_text or (prev_summary if keep_prev_summary else ""),
             "resolvedInVersion": args.in_version if args.in_version else None,
             "resolvedAt": now,
             "by": args.by or "agent",
@@ -2480,22 +2487,24 @@ def cmd_resolve(args: argparse.Namespace) -> int:
             new_resolution["resolvedState"] = existing_resolution["resolvedState"]
         match["resolution"] = new_resolution
     elif status == "open":
-        if summary is not None:
+        if summary_text:
             # Reopen with an explanatory summary: keep a resolution record.
             match["resolution"] = {
-                "summary": str(summary).strip(),
+                "summary": summary_text,
                 "resolvedInVersion": args.in_version if args.in_version else None,
                 "resolvedAt": now,
                 "by": args.by or "agent",
             }
         else:
             match["resolution"] = None
-    if summary is not None and str(summary).strip():
+    if summary_text:
+        # Only real summary text becomes a round; status-only transitions never
+        # append a synthetic "resolved" / "deferred" / "Reopened" message.
         _append_message(
             match,
             args.by or "agent",
             resolved_version,
-            str(summary).strip(),
+            summary_text,
             now,
             status_change=status,
         )
@@ -2503,7 +2512,7 @@ def cmd_resolve(args: argparse.Namespace) -> int:
     print(f"{match['id']}: status -> {status}")
     res = match.get("resolution")
     if isinstance(res, dict) and res:
-        print(f"  resolution: {res.get('summary')}  (inVersion={res.get('resolvedInVersion')}, by={res.get('by')})")
+        print(f"  resolution: {res.get('summary') or '(no summary)'}  (inVersion={res.get('resolvedInVersion')}, by={res.get('by')})")
         state = res.get("resolvedState")
         if isinstance(state, dict) and state.get("page"):
             route = str(state.get("page"))
@@ -5749,7 +5758,7 @@ def build_parser() -> argparse.ArgumentParser:
     p_res.add_argument("dir", help="Workbench directory")
     p_res.add_argument("note_id", help="The note id to update")
     p_res.add_argument("--status", required=True, choices=["resolved", "deferred", "open"], help="New status")
-    p_res.add_argument("--summary", default=None, help="Resolution summary (required for resolved/deferred)")
+    p_res.add_argument("--summary", default=None, help="Resolution summary (optional; without it the status changes without appending a message)")
     p_res.add_argument("--in-version", dest="in_version", default=None, help="Version the fix landed in (e.g. v2)")
     p_res.add_argument("--resolved-route", dest="resolved_route", default=None, help="Destination page[/section] for a resolved note (e.g. settings/general)")
     p_res.add_argument("--by", default="agent", choices=["agent", "user"], help="Who resolved/deferred it (default: agent)")

@@ -918,9 +918,40 @@ class NotesResolveExportTests(unittest.TestCase):
         self.assertEqual(self.fb_path.read_text(encoding="utf-8"), raw_before)
 
     def test_resolve_state_machine_roundtrip(self):
-        # open -> resolved requires summary
+        # open -> resolved WITHOUT --summary is a status-only transition: the
+        # status and resolution object update, and ZERO messages are appended
+        # (no placeholder "resolved" round).
+        before_raw = next(n for n in json.loads(self.fb_path.read_text(encoding="utf-8"))["notes"] if n["id"] == "note-a")
+        before_counts = (1 if before_raw.get("text") else 0, len(before_raw.get("messages") or []))
         code, out, err = run_cli("resolve", self.target, "note-a", "--status", "resolved")
-        self.assertNotEqual(code, 0, "resolved without --summary must fail")
+        self.assertEqual(code, 0, err)
+        a = next(n for n in read_feedback(self.fb_path)["notes"] if n["id"] == "note-a")
+        self.assertEqual(a["status"], "resolved")
+        self.assertTrue(a.get("resolution"), "status-only resolve must still write a resolution object")
+        self.assertEqual(a["resolution"]["summary"], "", "status-only resolved carries an empty summary")
+        # An un-migrated note may gain its migrated msg-1 (+ msg-2 for a summary); nothing new is fabricated.
+        expected_after = max(before_counts[1], 1) + (1 if before_raw.get("resolution", {}).get("summary") else 0) if isinstance(before_raw.get("resolution"), dict) else max(before_counts[1], 1)
+        self.assertEqual(len(a["messages"]), expected_after, "status-only resolve must not append any message")
+        # ... and reloading/normalizing the file keeps that status-only state.
+        code, out, err = run_cli("notes", self.target, "--status", "resolved", "--json")
+        self.assertEqual(code, 0, err)
+        reloaded = next(n for n in json.loads(out)["notes"] if n["id"] == "note-a")
+        self.assertEqual(len(reloaded["messages"]), expected_after)
+        self.assertEqual(reloaded["resolution"]["summary"], "")
+        run_cli("resolve", self.target, "note-a", "--status", "open")
+
+        # resolved WITH --summary appends exactly ONE Agent round carrying statusChange
+        code, out, err = run_cli(
+            "resolve", self.target, "note-a", "--status", "resolved",
+            "--summary", "提高主按钮对比度", "--in-version", "v2", "--by", "agent",
+        )
+        self.assertEqual(code, 0, err)
+        fb = read_feedback(self.fb_path)
+        a = next(n for n in fb["notes"] if n["id"] == "note-a")
+        self.assertEqual(len(a["messages"]), expected_after + 1, "resolve --summary appends exactly one round")
+        self.assertEqual(a["messages"][-1]["author"], "agent")
+        self.assertEqual(a["messages"][-1]["text"], "提高主按钮对比度")
+        self.assertEqual(a["messages"][-1]["statusChange"], "resolved")
 
         code, out, err = run_cli(
             "resolve", self.target, "note-a", "--status", "resolved",
@@ -936,14 +967,16 @@ class NotesResolveExportTests(unittest.TestCase):
         self.assertTrue(a["resolution"]["resolvedAt"].endswith("Z"))
 
         # resolved -> open clears resolution
+        resolved_msgs = len(a["messages"])
         code, out, err = run_cli("resolve", self.target, "note-a", "--status", "open")
         self.assertEqual(code, 0, err)
         fb = read_feedback(self.fb_path)
         a = next(n for n in fb["notes"] if n["id"] == "note-a")
         self.assertEqual(a["status"], "open")
         self.assertIsNone(a["resolution"])
+        self.assertEqual(len(a["messages"]), resolved_msgs, "status-only reopen must not append a placeholder round")
 
-        # open -> deferred requires summary; resolvedInVersion null when omitted
+        # open -> deferred with summary; resolvedInVersion null when omitted
         code, out, err = run_cli("resolve", self.target, "note-b", "--status", "deferred", "--summary", "下阶段统一处理")
         self.assertEqual(code, 0, err)
         fb = read_feedback(self.fb_path)
@@ -952,6 +985,26 @@ class NotesResolveExportTests(unittest.TestCase):
         self.assertEqual(b["resolution"]["summary"], "下阶段统一处理")
         self.assertIsNone(b["resolution"]["resolvedInVersion"])
         self.assertEqual(b["resolution"]["by"], "agent")
+        self.assertEqual(b["messages"][-1]["author"], "agent")
+        self.assertEqual(b["messages"][-1]["statusChange"], "deferred")
+
+        # deferred -> open WITHOUT summary is status-only (no message appended)
+        deferred_msgs = len(b["messages"])
+        code, out, err = run_cli("resolve", self.target, "note-b", "--status", "open")
+        self.assertEqual(code, 0, err)
+        b = next(n for n in read_feedback(self.fb_path)["notes"] if n["id"] == "note-b")
+        self.assertEqual(b["status"], "open")
+        self.assertIsNone(b["resolution"])
+        self.assertEqual(len(b["messages"]), deferred_msgs, "status-only open must not append a 'Reopened' placeholder")
+        # open -> deferred once more, then a WITH-summary reopen keeps the record
+        code, out, err = run_cli("resolve", self.target, "note-b", "--status", "deferred")
+        self.assertEqual(code, 0, err)
+        b = next(n for n in read_feedback(self.fb_path)["notes"] if n["id"] == "note-b")
+        self.assertEqual(b["status"], "deferred")
+        self.assertEqual(b["resolution"]["summary"], "", "fresh status-only deferral has an empty summary")
+        self.assertEqual(len(b["messages"]), deferred_msgs, "status-only deferral appends no placeholder round")
+        code, out, err = run_cli("resolve", self.target, "note-b", "--status", "deferred", "--summary", "下阶段统一处理")
+        self.assertEqual(code, 0, err)
 
         # deferred -> open with explanatory summary keeps the resolution record
         code, out, err = run_cli("resolve", self.target, "note-b", "--status", "open", "--summary", "重新打开：方案提前")

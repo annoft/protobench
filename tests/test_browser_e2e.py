@@ -73,6 +73,7 @@ Run:  python -m unittest tests.test_browser_e2e -v   (or discover -s tests)
 """
 from __future__ import annotations
 
+import hashlib
 import json
 import os
 import shutil
@@ -126,11 +127,11 @@ JS_TOP_STATE_SRC = r"""
     editorDeleteClass: document.querySelector('#editorDeleteBtn') ? document.querySelector('#editorDeleteBtn').className : null,
     editorDeleteLabel: document.querySelector('#editorDeleteBtn') ? document.querySelector('#editorDeleteBtn').textContent.trim() : null,
     statusRowHidden: document.querySelector('#statusRow') ? document.querySelector('#statusRow').hidden : null,
-    resolutionRowHidden: document.querySelector('#resolutionRow') ? document.querySelector('#resolutionRow').hidden : null,
     resolvedInRowHidden: document.querySelector('#resolvedInRow') ? document.querySelector('#resolvedInRow').hidden : null,
     editorFieldsHidden: document.querySelector('#editorFields') ? document.querySelector('#editorFields').hidden : null,
-    resolutionLabel: document.querySelector('#resolutionLabel') ? document.querySelector('#resolutionLabel').textContent : null,
-    resolutionPlaceholder: document.querySelector('#resolutionSummary') ? document.querySelector('#resolutionSummary').placeholder : null,
+    editorTextareaCount: document.querySelectorAll('#editor textarea').length,
+    editorAt: document.querySelector('#editorText') ? document.querySelector('#editorText').getAttribute('aria-label') : null,
+    editorPlaceholder: document.querySelector('#editorText') ? document.querySelector('#editorText').placeholder : null,
     resolvedInValue: document.querySelector('#resolvedInVersion') ? document.querySelector('#resolvedInVersion').value : null,
     editorStatusPressed: (() => {
       const b = document.querySelector('#statusPicker .seg[aria-pressed="true"]');
@@ -294,6 +295,35 @@ def read_feedback(path: Path) -> dict:
     return json.loads(path.read_text(encoding="utf-8"))
 
 
+def fixture_source() -> Path:
+    """Path to the committed 4-note sample fixture used to seed test copies.
+
+    ``examples/task-pulse/feedback.json`` is a live, user-owned file: a local
+    workbench session may leave it modified (or tracked). Tests therefore seed
+    their temporary copies from the committed HEAD blob (via ``git show``) when
+    it is available, so a dirty working copy never changes test expectations.
+    """
+    try:
+        proc = subprocess.run(
+            ["git", "show", "HEAD:examples/task-pulse/feedback.json"],
+            cwd=str(REPO_ROOT), stdout=subprocess.PIPE, stderr=subprocess.DEVNULL, timeout=20,
+        )
+        if proc.returncode == 0 and proc.stdout.lstrip().startswith(b"{"):
+            # Namespace the shared temp cache by REPO_ROOT so concurrent
+            # checkouts (different repos / worktrees) never collide on it.
+            repo_tag = hashlib.sha256(str(REPO_ROOT).encode("utf-8")).hexdigest()[:10]
+            cache = Path(tempfile.gettempdir()) / f"protobench-e2e-fixture-feedback-{repo_tag}.json"
+            cache.write_bytes(proc.stdout)
+            return cache
+    except Exception:
+        pass
+    return EXAMPLE / "feedback.json"
+
+
+def fixture_text() -> str:
+    return fixture_source().read_text(encoding="utf-8")
+
+
 class BrowserE2E(unittest.TestCase):
     """Single shared browser session; every test resets the workbench cleanly."""
 
@@ -311,6 +341,10 @@ class BrowserE2E(unittest.TestCase):
         self.copy = self.tmp / "task-pulse"
         shutil.copytree(EXAMPLE, self.copy, ignore=shutil.ignore_patterns("_screenshots", "__pycache__"))
         self.feedback_path = self.copy / "feedback.json"
+        # Seed the temporary copy with the committed 4-note fixture (see
+        # fixture_source) so a locally modified example feedback.json never
+        # changes test expectations.
+        self.feedback_path.write_bytes(fixture_source().read_bytes())
 
         # Shared browser session per test: fresh runner per test is slow but
         # keeps isolation absolute. Start it here.
@@ -2204,10 +2238,9 @@ class BrowserE2E(unittest.TestCase):
         self.assertTrue(any(tok in g["badgeTitle"] for tok in ("已解决", "Resolved", "resolved")), g["badgeTitle"])
 
         # Live updates: v3 (latest) crowded. Resolve the carried-forward open note via the
-        # drawer card's status switcher -> pin turns green on the latest pane. Then delete
-        # its status round (the v3 user round) via the inline message Delete -> the note
-        # reverts to its open v2 state (pin amber again). (v1.2.0: historical panes are
-        # read-only and whole-note Delete is not offered for carried-forward notes.)
+        # drawer card's status switcher -> pin turns green on the latest pane with ZERO
+        # fabricated rounds (status-only transition). Switching it back to open turns
+        # the pin amber again, still with no message appended.
         self._select_option("versionA", "v3")
         self.wait_for("(() => { const s = " + JS_TOP + "; return s.ready && s.versionA === 'v3' ? s : null; })()", timeout=15)
         self._select_option("scenarioA", "crowded")
@@ -2216,9 +2249,13 @@ class BrowserE2E(unittest.TestCase):
         self.wait_for("(() => { const m = " + self.JS_MARKERS_TMPL + "({side: 'left'}); return m.length === 1 && m[0].status === 'resolved' ? m : null; })()", timeout=8)
         self.assertEqual(self._markers()[0]["borderStyle"], "dashed")
         self.assertIn("34, 197, 94", self._markers()[0]["borderColor"])
-        # Delete the v3 status round through the inline message Delete -> pin reverts to open.
-        self._click_selector('#notes > li[data-note-id="note-demo-002"] .note-thread .note-msg:last-child .msg-del')
+        card_msgs = self.js("(() => document.querySelectorAll('#notes > li[data-note-id=\"note-demo-002\"] .note-thread .note-msg').length)()")
+        self.assertEqual(card_msgs, 1, "status-only resolve must not fabricate a chat round")
+        # Switch back to open via the status switcher -> pin reverts to open (amber).
+        self._click_selector('#notes > li[data-note-id="note-demo-002"] .note-actions .status-switcher .seg[data-status="open"]')
         self.wait_for("(() => { const m = " + self.JS_MARKERS_TMPL + "({side: 'left'}); return m.length === 1 && m[0].status === 'open' ? m : null; })()", timeout=8)
+        self.assertEqual(self.js("(() => document.querySelectorAll('#notes > li[data-note-id=\"note-demo-002\"] .note-thread .note-msg').length)()"), 1,
+                         "status-only reopen must not fabricate a chat round")
 
         # Toggle off via #markersToggle: markers disappear, prefs persist across reload, palette can toggle back.
         self._click_selector("#markersToggle")
@@ -2417,7 +2454,6 @@ class BrowserE2E(unittest.TestCase):
         self.assertEqual(st["statusRowHidden"], False, "#statusRow must be visible in edit mode")
         self.assertEqual(st["editorDeleteHidden"], True, "#editorDeleteBtn must be hidden for a carried-forward note (history is never erased)")
         self.assertEqual(st["editorStatusPressed"], "open")
-        self.assertEqual(st["resolutionRowHidden"], True, "#resolutionRow must hide while status is open")
         self.assertEqual(st["resolvedInRowHidden"], True, "#resolvedInRow must hide while status is open")
         self.assertTrue(st["drawerOpen"], "Notes drawer should open on jump-to-edit")
         self.assertIn("note-demo-002", st["cardIds"], "drawer must list/focus the edited note")
@@ -2453,7 +2489,6 @@ class BrowserE2E(unittest.TestCase):
         self.assertEqual(st["editorAddAnotherHidden"], True, "#editorAddAnother hides in the new-note form")
         # Clean Add mode: only title, context chip, textarea and footer (Cancel / Save).
         self.assertEqual(st["statusRowHidden"], True, "#statusRow must be hidden in add mode")
-        self.assertEqual(st["resolutionRowHidden"], True, "#resolutionRow must be hidden in add mode")
         self.assertEqual(st["resolvedInRowHidden"], True, "#resolvedInRow must be hidden in add mode")
         self.assertEqual(st["editorDeleteHidden"], True, "#editorDeleteBtn must be hidden in add mode")
         ctx = self.js("(() => document.querySelector('#context').textContent)()")
@@ -2525,10 +2560,10 @@ class BrowserE2E(unittest.TestCase):
         self.assertEqual(st["editorDeleteHidden"], True, "#editorDeleteBtn must be hidden for a historical/agent-resolved note")
         self.assertEqual(st["editorFieldsHidden"], False)
         self.assertEqual(st["statusRowHidden"], False)
-        self.assertEqual(st["resolutionRowHidden"], False, "resolved status must show the resolution row")
         self.assertEqual(st["resolvedInRowHidden"], False, "resolved status must show the resolved-in-version row")
-        self.assertIn("解决", st["resolutionLabel"])
         self.assertEqual(st["resolvedInValue"], "v3", "resolved-in must default to the note's resolution version (v3 after variant)")
+        self.assertEqual(st["editorTextareaCount"], 1, "#editor carries ONE textarea (no separate resolution box)")
+        self.assertIn(st["editorPlaceholder"], ("可选：填写解决说明（留空则仅切换状态）…", "Optional: describe the resolution (leave blank to only change status)…"), f"resolved placeholder: {st['editorPlaceholder']!r}")
         # The existing v1 round + migrated agent resolution round are listed in the thread.
         thread_text = self.js("(() => { const th = document.querySelector('#editorThread'); return th && !th.hidden ? th.textContent : ''; })()")
         self.assertIn(next(n["text"] for n in notes_before if n["id"] == "note-demo-001"), thread_text)
@@ -2544,23 +2579,23 @@ class BrowserE2E(unittest.TestCase):
         self.js("(() => { document.querySelector('#statusPicker .seg[data-status=\"deferred\"]').click(); return true; })()")
         st = self.js(JS_TOP)
         self.assertEqual(st["editorStatusPressed"], "deferred")
-        self.assertEqual(st["resolutionRowHidden"], False, "deferred status must show the reason row")
         self.assertEqual(st["resolvedInRowHidden"], True, "deferred status must hide the resolved-in-version row")
-        self.assertIn(st["resolutionLabel"], ("暂缓原因", "Deferral reason"))
-        self.assertIn(st["resolutionPlaceholder"], ("简要说明为何暂缓…", "Brief reason for deferring…"))
-        self.js("(() => { const s = document.querySelector('#resolutionSummary'); s.value = 'E2E deferred reason'; document.querySelector('#editorText').value = 'E2E deferred reason'; document.querySelector('#editor form').dispatchEvent(new Event('submit', {bubbles:true, cancelable:true})); return true; })()")
+        self.assertEqual(st["editorTextareaCount"], 1, "#editor carries ONE textarea (no separate deferral box)")
+        self.assertIn(st["editorPlaceholder"], ("可选：填写暂缓原因（留空则仅切换状态）…", "Optional: explain why this is deferred (leave blank to only change status)…"), f"deferred placeholder: {st['editorPlaceholder']!r}")
+        self.js("(() => { document.querySelector('#editorText').value = 'E2E deferred reason'; document.querySelector('#editor form').dispatchEvent(new Event('submit', {bubbles:true, cancelable:true})); return true; })()")
         self.wait_for("(() => !" + JS_TOP + ".editorOpen)()", timeout=6)
         deferred_note = self._wait_disk_note("note-demo-001", lambda n: n.get("status") == "deferred")
         self.assertEqual(deferred_note["resolution"]["summary"], "E2E deferred reason")
         self.assertIsNone(deferred_note["resolution"].get("resolvedInVersion"), f"deferred save must clear resolvedInVersion: {deferred_note['resolution']}")
-        # v1.2.0: an edit-mode Save that also moves status appends the reply round
-        # ([user · v3] -> reopens a resolved note to open) and then its status round.
-        self.assertEqual(len(deferred_note["messages"]), 4, "resolved -> deferred appended rounds without rewriting history")
+        # v1.2.0 UX fix: real text + a status change appends exactly ONE
+        # [user · v3] round carrying statusChange:deferred (no extra "open"/>
+        # placeholder round in between).
+        self.assertEqual(len(deferred_note["messages"]), 3, "resolved -> deferred with text appends exactly one round")
         self.assertEqual(deferred_note["messages"][1]["statusChange"], "resolved", "the original resolved round stays in history")
-        self.assertEqual(deferred_note["messages"][2]["statusChange"], "open", "reply round reopens the resolved note")
+        self.assertEqual(deferred_note["messages"][2]["statusChange"], "deferred")
+        self.assertEqual(deferred_note["messages"][2]["text"], "E2E deferred reason")
         self.assertEqual(deferred_note["messages"][2]["version"], "v3")
-        self.assertEqual(deferred_note["messages"][3]["statusChange"], "deferred")
-        self.assertEqual(deferred_note["messages"][3]["version"], "v3")
+        self.assertEqual(deferred_note["messages"][2]["author"], "user")
         # Deferred pin marker is now the only one on this element -> Shift+Click jumps to EDIT.
         self.wait_for("(() => { const m = " + self.JS_MARKERS_TMPL + "({side: 'left'}); return m.length === 1 && m[0].status === 'deferred' ? m : null; })()", timeout=8)
         self.assertEqual(self._markers()[0]["noteIds"], ["note-demo-001"])
@@ -2574,9 +2609,9 @@ class BrowserE2E(unittest.TestCase):
         self.assertEqual(st["editorAddAnotherHidden"], False, "#editorAddAnother must be visible when editing a deferred-only element")
         self.assertEqual(st["editorDeleteHidden"], True)
         self.assertEqual(st["statusRowHidden"], False)
-        self.assertEqual(st["resolutionRowHidden"], False, "deferred edit must show the reason row")
         self.assertEqual(st["resolvedInRowHidden"], True, "deferred edit must hide the resolved-in-version row")
-        self.assertEqual(self.js("(() => document.querySelector('#resolutionSummary').value)()"), "E2E deferred reason")
+        self.assertEqual(st["editorTextareaCount"], 1)
+        self.assertEqual(st["editorText"], "", "edit-mode textarea starts empty (existing summary stays in history/resolution)")
         self.assertEqual(len(read_feedback(self.feedback_path)["notes"]), len(self._disk_ids_before_resolved_click), "Shift+Click on a deferred note must not create a duplicate")
         self._click_selector("#editorCancel")
         self.wait_for("(() => !" + JS_TOP + ".editorOpen)()")
@@ -2617,7 +2652,6 @@ class BrowserE2E(unittest.TestCase):
         self.assertEqual(st["editorText"], "")
         self.assertEqual(st["editorAddAnotherHidden"], True)
         self.assertEqual(st["statusRowHidden"], True)
-        self.assertEqual(st["resolutionRowHidden"], True)
         self.assertEqual(st["resolvedInRowHidden"], True)
         self.assertEqual(st["editorDeleteHidden"], True)
         ctx = self.js("(() => document.querySelector('#context').textContent)()")
@@ -2630,7 +2664,7 @@ class BrowserE2E(unittest.TestCase):
         pt = self._frame_point('[data-pb-id="card-rel-2"]', fx=0.5, fy=0.5)
         self._click(pt["viewportX"], pt["viewportY"], modifiers=8)
         self.wait_for("(() => " + JS_TOP + ".editorOpen)()")
-        self.js("(() => { document.querySelector('#statusPicker .seg[data-status=\"resolved\"]').click(); const s = document.querySelector('#resolutionSummary'); s.value = 'E2E resolved summary'; document.querySelector('#editorText').value = 'E2E resolved summary'; const sel = document.querySelector('#resolvedInVersion'); sel.value = 'v3'; document.querySelector('#editor form').dispatchEvent(new Event('submit', {bubbles:true, cancelable:true})); return true; })()")
+        self.js("(() => { document.querySelector('#statusPicker .seg[data-status=\"resolved\"]').click(); document.querySelector('#editorText').value = 'E2E resolved summary'; const sel = document.querySelector('#resolvedInVersion'); sel.value = 'v3'; document.querySelector('#editor form').dispatchEvent(new Event('submit', {bubbles:true, cancelable:true})); return true; })()")
         self.wait_for("(() => !" + JS_TOP + ".editorOpen)()", timeout=6)
         resolved_note = self._wait_disk_note("note-demo-001", lambda n: n.get("status") == "resolved" and n["resolution"].get("resolvedInVersion") == "v3" and n["resolution"].get("summary") == "E2E resolved summary")
         self.assertEqual(resolved_note["resolution"]["summary"], "E2E resolved summary")
@@ -2650,7 +2684,6 @@ class BrowserE2E(unittest.TestCase):
         self.assertEqual(st["editorText"], "")
         self.assertEqual(st["editorAddAnotherHidden"], True)
         self.assertEqual(st["statusRowHidden"], True)
-        self.assertEqual(st["resolutionRowHidden"], True)
         self.assertEqual(st["resolvedInRowHidden"], True)
         self.assertEqual(st["editorDeleteHidden"], True)
         self._click_selector("#editorCancel")
@@ -5220,7 +5253,7 @@ class BrowserE2E(unittest.TestCase):
         resolved_in is None: the local user-resolved state (resolvedInVersion null,
         empty summary, by user) the bug was reported from.
         """
-        shipped = json.loads((EXAMPLE / "feedback.json").read_text(encoding="utf-8"))
+        shipped = json.loads(fixture_text())
         for n in shipped["notes"]:
             if n["id"] == "note-demo-001":
                 if resolved_in == "v2":
@@ -5496,7 +5529,7 @@ class BrowserE2E(unittest.TestCase):
     #     cross-version skip (v1 -> v3) + cross-page relocated note.
     # ======================================================================
     def _write_notes_variant(self, mutate):
-        shipped = json.loads((EXAMPLE / "feedback.json").read_text(encoding="utf-8"))
+        shipped = json.loads(fixture_text())
         mutate(shipped)
         self.feedback_path.write_text(json.dumps(shipped, ensure_ascii=False, indent=2), encoding="utf-8")
 
@@ -5796,7 +5829,7 @@ class BrowserE2E(unittest.TestCase):
                        search: d.querySelector('#tpSearch') ? d.querySelector('#tpSearch').value : null,
                        drawerHidden: d.querySelector('#tpDrawer') ? d.querySelector('#tpDrawer').hidden : null }; })()""")
 
-        shipped = (EXAMPLE / "feedback.json").read_text(encoding="utf-8")
+        shipped = fixture_text()
         try:
             # --- (a) cross-version reload: note.state carries custom interactive
             #     keys; resolvedState overrides ONLY page -> stale section cleared.
@@ -6261,7 +6294,7 @@ class BrowserE2E(unittest.TestCase):
     #       and accepts a user reply.
     # ======================================================================
     def test_54_chat_thread_multi_round_and_readonly_permissions(self):
-        shipped = (EXAMPLE / "feedback.json").read_text(encoding="utf-8")
+        shipped = fixture_text()
         JS_CARD_INFO = r"""(() => {
           const li = document.querySelector('#notes > li[data-note-id="' + NOTE_ID + '"]');
           if (!li) return null;
@@ -6589,6 +6622,226 @@ class BrowserE2E(unittest.TestCase):
                              f"agent round locked, user v3 round editable: {acard2['msgs']}")
             self.assertEqual(acard2["wholeNoteDel"], 0, "agent-replied note still has no whole-note Delete")
             self.assert_no_errors("test_54 chat threads + readonly permissions")
+
+            # ================================================================
+            # (F) v1.2.0 UX fix regression: single Editor textarea + status
+            #     toggles never fabricate placeholder rounds.
+            # ================================================================
+            self._reload_fresh()
+            self._select_option("versionA", "v3")
+            self.wait_for("(() => { const s = " + JS_TOP + "; return s.ready && s.versionA === 'v3' ? s : null; })()", timeout=15)
+            self._select_option("scenarioA", "normal")
+            self.wait_for("(() => { const s = " + JS_TOP + "; return s.scenario === 'normal' && s.ready ? s : null; })()", timeout=15)
+            # note-demo-002 is a carried-forward v2 crowds note; make it visible in the default scope.
+            self.js("(() => { const oc = document.querySelector('#onlyCurrent'); if (oc.checked) oc.click(); return true; })()")
+            self.wait_for("(() => { const s = " + JS_TOP + "; return s.cardIds.includes('note-demo-002') ? s : null; })()", timeout=6)
+
+            def wait_persisted(note_id, predicate, label, timeout=8.0):
+                deadline = time.time() + timeout
+                last = None
+                while time.time() < deadline:
+                    last = next((n for n in read_feedback(self.feedback_path)["notes"] if n["id"] == note_id), None)
+                    if last is not None and predicate(last):
+                        return last
+                    time.sleep(0.15)
+                self.fail(f"{label}: note {note_id} never met the disk predicate (last={last})")
+
+            def editor_probe(note_id, note_status):
+                """Open Edit on the card and report the dialog's textarea shape."""
+                click_in_card(note_id, ".note-actions .note-btn-edit")
+                self.wait_for("(() => " + JS_TOP + ".editorOpen)()", timeout=6)
+                self.assertEqual(self.js(JS_TOP)["editorStatusPressed"], note_status)
+                shape = self.js(
+                    "(() => ({ ta: document.querySelectorAll('#editor textarea').length,"
+                    " row: !!document.querySelector('#resolutionRow'), box: !!document.querySelector('#resolutionSummary')"
+                    " || !!document.querySelector('#resolutionLabel'), ph: document.querySelector('#editorText').placeholder }))()"
+                )
+                self.assertEqual(shape, {"ta": 1, "row": False, "box": False, "ph": shape["ph"]},
+                                 f"Editor must expose exactly ONE textarea and no resolution/deferral box: {shape}")
+                return shape["ph"]
+
+            # (a) Editor has ONLY ONE textarea across open / resolved / deferred with status-specific placeholders.
+            ph_open = editor_probe("note-demo-002", "open")
+            self.assertIn(ph_open, ("写下补充回复或调整说明…", "Write a reply or follow-up…"), f"open placeholder: {ph_open!r}")
+            self.js("(() => { document.querySelector('#statusPicker .seg[data-status=\"resolved\"]').click(); return true; })()")
+            st = self.js(JS_TOP)
+            self.assertEqual(st["editorTextareaCount"], 1)
+            self.assertIn(st["editorPlaceholder"], ("可选：填写解决说明（留空则仅切换状态）…", "Optional: describe the resolution (leave blank to only change status)…"), f"resolved placeholder: {st['editorPlaceholder']!r}")
+            self.assertEqual(st["resolvedInRowHidden"], False, "resolvedInRow shows for resolved")
+            self.js("(() => { document.querySelector('#statusPicker .seg[data-status=\"deferred\"]').click(); return true; })()")
+            st = self.js(JS_TOP)
+            self.assertEqual(st["editorTextareaCount"], 1)
+            self.assertIn(st["editorPlaceholder"], ("可选：填写暂缓原因（留空则仅切换状态）…", "Optional: explain why this is deferred (leave blank to only change status)…"), f"deferred placeholder: {st['editorPlaceholder']!r}")
+            self.assertEqual(st["resolvedInRowHidden"], True, "resolvedInRow hides for deferred")
+            self._click_selector("#editorCancel")
+            self.wait_for("(() => !" + JS_TOP + ".editorOpen)()", timeout=6)
+
+            # (b) Card status buttons cycle open -> deferred -> open -> resolved -> open:
+            #     status badge + pin + disk status follow, ZERO messages are appended.
+            start_note = next(n for n in read_feedback(self.feedback_path)["notes"] if n["id"] == "note-demo-002")
+            self.assertEqual(start_note["status"], "open")
+            base_msgs = len(start_note["messages"])
+            seen_msgs = []
+            for step_status in ("deferred", "open", "resolved", "open"):
+                click_in_card("note-demo-002", '.note-actions .status-switcher .seg[data-status="' + step_status + '"]')
+                self.wait_for("(() => { const s = " + JS_TOP + "; return s.cardStatuses[s.cardIds.indexOf('note-demo-002')] === '" + step_status + "' ? s : null; })()", timeout=6)
+                pill = self.js("(() => { const li = document.querySelector('#notes > li[data-note-id=\"note-demo-002\"]'); const p = li && li.querySelector('.status-pill'); return p ? { cls: p.className, text: p.textContent } : null; })()")
+                self.assertIn(step_status, pill["cls"], f"status pill must reflect {step_status}: {pill}")
+                self.assertTrue(pill["text"], f"status pill label: {pill}")
+                persisted = wait_persisted("note-demo-002", lambda n, s=step_status: n.get("status") == s, f"status toggle -> {step_status}")
+                seen_msgs.append(len(persisted["messages"]))
+                if step_status in ("resolved", "deferred"):
+                    self.assertTrue(persisted.get("resolution"), f"{step_status} must carry a resolution object")
+                    self.assertEqual(persisted["resolution"].get("summary", ""), "", f"status-only {step_status} has an empty summary")
+                else:
+                    self.assertIsNone(persisted.get("resolution"), "open clears resolution")
+                time.sleep(0.25)
+            self.assertEqual(seen_msgs, [base_msgs] * 4, f"status toggles must append ZERO messages: {seen_msgs} vs base {base_msgs}")
+
+            # (c) Editor status change with EMPTY box: status changes, 0 messages.
+            click_in_card("note-demo-002", ".note-actions .note-btn-edit")
+            self.wait_for("(() => " + JS_TOP + ".editorOpen)()", timeout=6)
+            self.js("(() => { document.querySelector('#statusPicker .seg[data-status=\"deferred\"]').click(); document.querySelector('#editorText').value = ''; document.querySelector('#editor form').dispatchEvent(new Event('submit', {bubbles:true, cancelable:true})); return true; })()")
+            self.wait_for("(() => !" + JS_TOP + ".editorOpen)()", timeout=6)
+            deferred_only = wait_persisted("note-demo-002", lambda n: n.get("status") == "deferred", "empty editor status change")
+            self.assertEqual(len(deferred_only["messages"]), base_msgs, "empty Editor status change appends no message")
+            self.assertTrue(deferred_only.get("resolution"))
+            self.assertEqual(deferred_only["resolution"].get("summary", ""), "")
+            # ... and with the same status chosen again and empty text + no resolvedIn change -> editorEmpty, dialog stays open.
+            click_in_card("note-demo-002", ".note-actions .note-btn-edit")
+            self.wait_for("(() => " + JS_TOP + ".editorOpen)()", timeout=6)
+            self.js("(() => { document.querySelector('#editorText').value = ''; document.querySelector('#editor form').dispatchEvent(new Event('submit', {bubbles:true, cancelable:true})); return true; })()")
+            self.assertTrue(self.js(JS_TOP)["editorOpen"], "empty submit with unchanged status keeps the dialog open")
+            self.assertTrue(self.js("(() => document.querySelector('#editorError').textContent)()"), "empty submit shows the editor error")
+            # Close the dialog without saving: the settled `deferred` state (status + resolution)
+            # must stay untouched so the regression block below starts from a clean deferred note.
+            self._click_selector("#editorCancel")
+            self.wait_for("(() => !" + JS_TOP + ".editorOpen)()", timeout=6)
+            self.assertEqual(next(n for n in read_feedback(self.feedback_path)["notes"] if n["id"] == "note-demo-002"), deferred_only,
+                             "cancelling the Editor must not mutate the note")
+            # (c2) Editor status change WITH text: exactly 1 message with that text + statusChange.
+            editor_msg = "E2E 空状态处理说明（一条真实消息）"
+            self.js("(() => { document.querySelector('#statusPicker .seg[data-status=\"resolved\"]').click(); const sel = document.querySelector('#resolvedInVersion'); if (sel) sel.value = 'v3'; document.querySelector('#editorText').value = " + json.dumps(editor_msg) + "; document.querySelector('#editor form').dispatchEvent(new Event('submit', {bubbles:true, cancelable:true})); return true; })()")
+            self.wait_for("(() => !" + JS_TOP + ".editorOpen)()", timeout=6)
+            with_text = wait_persisted("note-demo-002", lambda n: n.get("status") == "resolved" and n["messages"][-1].get("text") == editor_msg, "editor status change with text")
+            self.assertEqual(len(with_text["messages"]), base_msgs + 1, "Editor text + status change appends exactly ONE round")
+            self.assertEqual(with_text["messages"][-1]["statusChange"], "resolved")
+            self.assertEqual(with_text["messages"][-1]["text"], editor_msg)
+            self.assertEqual(with_text["messages"][-1]["version"], "v3")
+            self.assertEqual(with_text["messages"][-1]["author"], "user")
+            self.assertEqual(with_text["resolution"]["summary"], editor_msg)
+
+            # (d) Inline card Reply on a resolved/deferred note still appends 1 real round with statusChange:open.
+            reopen_msg = "E2E 状态切换后内联回复重开"
+            before_reopen = len(with_text["messages"])
+            click_in_card("note-demo-002", ".note-actions .note-btn-reply")
+            reply_sel = "#notes > li[data-note-id=\"note-demo-002\"] .note-reply-input"
+            self.wait_for("(() => !!document.querySelector(" + json.dumps(reply_sel) + "))()", timeout=4)
+            self.js("(() => { const t = document.querySelector(" + json.dumps(reply_sel) + "); t.value = " + json.dumps(reopen_msg) + "; t.dispatchEvent(new Event('input', { bubbles: true })); return true; })()")
+            click_in_card("note-demo-002", ".note-reply-send")
+            reopened = wait_persisted("note-demo-002", lambda n: n.get("status") == "open" and n["messages"][-1].get("text") == reopen_msg, "inline reply reopen")
+            self.assertEqual(len(reopened["messages"]), before_reopen + 1, "inline reply appends exactly one round")
+            self.assertEqual(reopened["messages"][-1]["statusChange"], "open")
+            self.assertIsNone(reopened.get("resolution"), "reopened note clears resolution")
+
+            # (d2) Editor same-status save (picker left UNCHANGED) on a settled note must never
+            #      silently reopen it: status STAYS resolved/deferred, ONE plain user round is
+            #      appended (no statusChange:"open"), and resolution.summary becomes that text.
+            def editor_same_status_text(note_id, status, text):
+                """Open Edit with the picker on <status>, type <text>, submit untouched."""
+                click_in_card(note_id, ".note-actions .note-btn-edit")
+                self.wait_for("(() => " + JS_TOP + ".editorOpen)()", timeout=6)
+                # The picker opens on the note's current status; leave it there.
+                self.assertEqual(self.js(JS_TOP)["editorStatusPressed"], status,
+                                 f"Editor must open with the picker on the note's current status ({status})")
+                self.js("(() => { const t = document.querySelector('#editorText'); t.value = " + json.dumps(text)
+                        + "; t.dispatchEvent(new Event('input', { bubbles: true }));"
+                        " document.querySelector('#editor form').dispatchEvent(new Event('submit', {bubbles:true, cancelable:true})); return true; })()")
+                self.wait_for("(() => !" + JS_TOP + ".editorOpen)()", timeout=6)
+
+            click_in_card("note-demo-002", '.note-actions .status-switcher .seg[data-status="resolved"]')
+            settled_resolved = wait_persisted("note-demo-002", lambda n: n.get("status") == "resolved" and n["messages"][-1].get("text") == reopen_msg, "settle resolved before editor save")
+            self.assertTrue(settled_resolved.get("resolution"), "resolved note carries a resolution object")
+            self.assertEqual(settled_resolved["resolution"].get("resolvedInVersion"), "v3")
+            time.sleep(0.35)
+            same_resolved_msg = "E2E 解决后编辑器补充说明（不重开）"
+            editor_same_status_text("note-demo-002", "resolved", same_resolved_msg)
+            kept_resolved = wait_persisted("note-demo-002", lambda n: len(n["messages"]) == len(settled_resolved["messages"]) + 1 and n["messages"][-1].get("text") == same_resolved_msg, "editor same-status text on resolved")
+            self.assertEqual(kept_resolved["status"], "resolved", "Editor same-status save must NOT reopen a resolved note")
+            self.assertEqual(kept_resolved["messages"][:-1], settled_resolved["messages"], "earlier rounds untouched by the Editor save")
+            self.assertEqual((kept_resolved["messages"][-1]["author"], kept_resolved["messages"][-1]["version"]), ("user", "v3"), "appended round is a user round in the latest version")
+            self.assertNotIn("statusChange", kept_resolved["messages"][-1], f"plain round carries NO statusChange: {kept_resolved['messages'][-1]}")
+            self.assertNotIn("open", json.dumps(kept_resolved["messages"][-1]), "appended round must not carry statusChange:open")
+            kept_res = kept_resolved.get("resolution")
+            self.assertTrue(kept_res, "resolved note keeps its resolution object")
+            self.assertEqual(kept_res.get("summary"), same_resolved_msg, "resolution.summary is updated to the typed text")
+            self.assertEqual(kept_res.get("resolvedInVersion"), "v3", "resolvedInVersion preserved for resolved")
+            self.assertEqual(kept_res.get("by"), "user")
+            time.sleep(0.3)
+            card_after_resolved = card_info("note-demo-002")
+            self.assertEqual(card_after_resolved["msgs"][-1]["status"], "", f"card round shows NO status tag: {card_after_resolved['msgs'][-1]}")
+            # Persists across a reload (the workbench reads the note back from disk).
+            self._open_workbench()
+            self.wait_for("(() => { const s = " + JS_TOP + "; return s.ready && s.versionA === 'v3' ? s : null; })()", timeout=15)
+            self._select_option("scenarioA", "normal")
+            self.wait_for("(() => { const s = " + JS_TOP + "; return s.scenario === 'normal' && s.ready ? s : null; })()", timeout=15)
+            self.js("(() => { const oc = document.querySelector('#onlyCurrent'); if (oc.checked) oc.click(); return true; })()")
+            self.wait_for("(() => { const s = " + JS_TOP + "; return s.cardIds.includes('note-demo-002') ? s : null; })()", timeout=6)
+            self.assertEqual(self.js(JS_TOP)["cardStatuses"][self.js(JS_TOP)["cardIds"].index("note-demo-002")], "resolved", "status stays resolved after reload")
+            card_reloaded = card_info("note-demo-002")
+            self.assertEqual(len(card_reloaded["msgs"]), len(settled_resolved["messages"]) + 1, f"reloaded card keeps every round: {card_reloaded['msgs']}")
+            self.assertEqual(card_reloaded["msgs"][-1]["text"], same_resolved_msg, "reloaded card shows the appended round")
+            self.assertEqual(card_reloaded["msgs"][-1]["status"], "", "reloaded appended round has no status tag")
+            reloaded_callout = self.js("(() => { const li = document.querySelector('#notes > li[data-note-id=\"note-demo-002\"]'); const c = li ? li.querySelector('.resolution-callout') : null; return c ? { cls: c.className, head: (c.querySelector('.res-head') || {}).textContent || '', thread: Array.from(li.querySelectorAll('.note-thread .note-msg-text')).map(n => n.textContent) } : null; })()")
+            self.assertIsNotNone(reloaded_callout, "reloaded resolved note keeps its .resolution-callout")
+            # The updated summary is already a chat round -> the callout collapses to the compact metadata bar.
+            self.assertIn("is-compact", reloaded_callout["cls"], f"callout collapses when the summary is a round: {reloaded_callout}")
+            self.assertIn(same_resolved_msg, reloaded_callout["thread"], f"reloaded thread carries the updated summary round: {reloaded_callout}")
+
+            # Same for a `deferred` note: status STAYS deferred, 1 plain round, summary updated, resolvedInVersion null.
+            click_in_card("note-demo-002", '.note-actions .status-switcher .seg[data-status="deferred"]')
+            settled_deferred = wait_persisted("note-demo-002", lambda n: n.get("status") == "deferred", "settle deferred before editor save")
+            self.assertTrue(settled_deferred.get("resolution"), "deferred note carries a resolution object")
+            time.sleep(0.35)
+            same_deferred_msg = "E2E 暂缓后编辑器补充说明（不重开）"
+            editor_same_status_text("note-demo-002", "deferred", same_deferred_msg)
+            kept_deferred = wait_persisted("note-demo-002", lambda n: len(n["messages"]) == len(settled_deferred["messages"]) + 1 and n["messages"][-1].get("text") == same_deferred_msg, "editor same-status text on deferred")
+            self.assertEqual(kept_deferred["status"], "deferred", "Editor same-status save must NOT reopen a deferred note")
+            self.assertEqual(kept_deferred["messages"][:-1], settled_deferred["messages"], "earlier rounds untouched by the Editor save")
+            self.assertEqual((kept_deferred["messages"][-1]["author"], kept_deferred["messages"][-1]["version"]), ("user", "v3"), "appended round is a user round in the latest version")
+            self.assertNotIn("statusChange", kept_deferred["messages"][-1], f"plain round carries NO statusChange: {kept_deferred['messages'][-1]}")
+            kept_def_res = kept_deferred.get("resolution")
+            self.assertTrue(kept_def_res, "deferred note keeps its resolution object")
+            self.assertEqual(kept_def_res.get("summary"), same_deferred_msg, "resolution.summary is updated to the typed text")
+            self.assertIsNone(kept_def_res.get("resolvedInVersion"), "deferred resolution carries resolvedInVersion null")
+            self.assertEqual(kept_def_res.get("by"), "user")
+            time.sleep(0.3)
+            self.assertEqual(self.js(JS_TOP)["cardStatuses"][self.js(JS_TOP)["cardIds"].index("note-demo-002")], "deferred", "card status stays deferred")
+
+            # (e) CLI `resolve`: with --summary appends 1 Agent round; without it changes status with NO fake round.
+            env = os.environ.copy()
+            env["PYTHONUTF8"] = "1"
+            env["PYTHONDONTWRITEBYTECODE"] = "1"
+
+            def run_resolve(*extra):
+                proc = subprocess.run([sys.executable, "-B", str(CLI), "resolve", str(self.copy), "note-demo-002", *extra],
+                                      cwd=str(REPO_ROOT), stdout=subprocess.PIPE, stderr=subprocess.PIPE, env=env, timeout=60)
+                self.assertEqual(proc.returncode, 0, f"resolve failed: {proc.stderr.decode('utf-8', errors='replace')}")
+
+            n_before = next(n for n in read_feedback(self.feedback_path)["notes"] if n["id"] == "note-demo-002")
+            run_resolve("--status", "deferred")
+            n_after = next(n for n in read_feedback(self.feedback_path)["notes"] if n["id"] == "note-demo-002")
+            self.assertEqual(n_after["status"], "deferred")
+            self.assertEqual(len(n_after["messages"]), len(n_before["messages"]), "CLI resolve without --summary appends NO fake message")
+            self.assertTrue(n_after.get("resolution"))
+            run_resolve("--status", "resolved", "--summary", "E2E CLI 真实解决说明", "--in-version", "v3")
+            n_after2 = next(n for n in read_feedback(self.feedback_path)["notes"] if n["id"] == "note-demo-002")
+            self.assertEqual(n_after2["status"], "resolved")
+            self.assertEqual(len(n_after2["messages"]), len(n_after["messages"]) + 1, "CLI resolve --summary appends ONE round")
+            self.assertEqual(n_after2["messages"][-1]["author"], "agent")
+            self.assertEqual(n_after2["messages"][-1]["statusChange"], "resolved")
+            self.assertEqual(n_after2["messages"][-1]["text"], "E2E CLI 真实解决说明")
+            self.assert_no_errors("test_54 UX fix regressions")
         finally:
             # Always restore the shipped fixture byte-for-byte before the next test.
             self.feedback_path.write_text(shipped, encoding="utf-8")
