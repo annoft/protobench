@@ -250,8 +250,8 @@ class VersionParityTests(unittest.TestCase):
         serve = _load_standalone_serve_py()
         self.assertEqual(serve.VERSION, pb.__version__,
                          "serve.py VERSION drifted from protobench.py __version__")
-        self.assertEqual(pb.__version__, "1.2.0")
-        self.assertEqual(serve.VERSION, "1.2.0")
+        self.assertEqual(pb.__version__, "1.2.1")
+        self.assertEqual(serve.VERSION, "1.2.1")
 
     def test_health_docstrings_document_the_same_version(self):
         serve_src = (SHELL_DIR / "serve.py").read_text(encoding="utf-8")

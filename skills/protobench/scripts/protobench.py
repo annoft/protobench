@@ -53,7 +53,7 @@ from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 from pathlib import Path
 from typing import Any, Dict, List, Optional, Sequence, Tuple
 
-__version__ = "1.2.0"
+__version__ = "1.2.1"
 
 # ---------------------------------------------------------------------------
 # Shared contracts
@@ -1303,7 +1303,7 @@ class WorkbenchHTTPServer(ThreadingHTTPServer):
     """Local HTTP workbench server (identical semantics to assets/shell/serve.py).
 
     Endpoints:
-        GET  /api/health    -> {"ok": true, "tool": "protobench", "version": "1.2.0"}
+        GET  /api/health    -> {"ok": true, "tool": "protobench", "version": "1.2.1"}
         GET  /api/feedback  -> {"mode": "server", "file": "feedback.json",
                                 "mtimeMs": int, "data": <v2 feedback>}
         POST /api/feedback  -> {"ok": true, "count": int, "mtimeMs": int, "updatedAt": iso}

@@ -10,7 +10,7 @@ The workbench stores its feedback in ONE place on disk: ``feedback.json``
 browser and is NEVER written to disk by this server.
 
 Endpoints:
-    GET  /api/health    -> {"ok": true, "tool": "protobench", "version": "1.2.0", "shell": "protobench-v1"}
+    GET  /api/health    -> {"ok": true, "tool": "protobench", "version": "1.2.1", "shell": "protobench-v1"}
     GET  /api/feedback  -> {"mode": "server", "file": "feedback.json", "mtimeMs": int, "data": v2}
     POST /api/feedback  -> {"ok": true, "count": int, "mtimeMs": int, "updatedAt": iso}
     GET  /<path>        -> static files from the prototype directory
@@ -53,7 +53,7 @@ if not (ROOT / "versions").is_dir() and not (ROOT / "feedback.json").is_file():
         ROOT = _cwd.resolve()
         FEEDBACK_FILE = ROOT / "feedback.json"
 TOOL = "protobench"
-VERSION = "1.2.0"
+VERSION = "1.2.1"
 SHELL_MARKER = "protobench-v1"
 SCHEMA_VERSION = 2
 DEFAULT_PORT = 18474
