@@ -32,6 +32,7 @@ import tempfile
 import threading
 import time
 import unittest
+from unittest import mock
 import urllib.error
 import urllib.request
 from contextlib import redirect_stderr, redirect_stdout
@@ -2601,6 +2602,202 @@ class CleanTests(unittest.TestCase):
         code, out, err = run_cli("clean", target, "--yes")
         self.assertEqual(code, 0, err)
         self.assertFalse(target.exists(), "clean --yes must remove the whole workbench including .gitignore")
+
+
+# ---------------------------------------------------------------------------
+# 7b. headless launch flags — Windows blank-password LogonUser probe fix
+#     (Chromium #541310282 / #562403601: Event 4625 / 4740 account lockout)
+# ---------------------------------------------------------------------------
+WIN_DISABLE_FEATURES = ("AutofillAiWalletPrivatePasses", "AutofillAmbientAutofill")
+WIN_DISABLE_FLAG = "--disable-features=AutofillAiWalletPrivatePasses,AutofillAmbientAutofill"
+
+
+class _FakeCDPStream:
+    """Stderr stub that reports a DevTools port line, or an EOF-ish result."""
+
+    def __init__(self, data: bytes):
+        self._data = data
+
+    def readline(self):
+        data, self._data = self._data, b""
+        return data
+
+
+class _FakeCDPProc:
+    """Minimal Popen stand-in for headless browser launch tests (no real process)."""
+
+    def __init__(self, port: int = 19222):
+        self.stderr = _FakeCDPStream(f"DevTools listening on ws://127.0.0.1:{port}/devtools/browser/abc\n".encode())
+        self.pid = 424242
+        self.returncode = None
+
+    def poll(self):
+        return self.returncode
+
+    def terminate(self):
+        self.returncode = 0
+
+    def kill(self):
+        self.returncode = -9
+
+    def wait(self, timeout=None):
+        if self.returncode is None:
+            self.returncode = 0
+        return self.returncode
+
+    def communicate(self, timeout=None):
+        return b"", b""
+
+
+class _FakeFallbackProc:
+    """Popen stand-in for ``_fallback_screenshot`` that writes a 1x1 PNG."""
+
+    def __init__(self, png_path: Path):
+        self.png_path = png_path
+        self.pid = 424243
+        self.returncode = 0
+
+    def communicate(self, timeout=None):
+        self.png_path.parent.mkdir(parents=True, exist_ok=True)
+        self.png_path.write_bytes(b"\x89PNG\r\n\x1a\n" + b"\x00" * 64)
+        return b"", b""
+
+    def poll(self):
+        return self.returncode
+
+    def terminate(self):
+        self.returncode = 0
+
+    def kill(self):
+        self.returncode = -9
+
+    def wait(self, timeout=None):
+        return self.returncode
+
+
+def _flags_text(argv) -> str:
+    return " ".join(str(a) for a in argv)
+
+
+class WindowsHeadlessLaunchFlagTests(unittest.TestCase):
+    """Windows headless Chromium launches must disable the autofill credential
+    probe features (Chromium #541310282 / #562403601), on every launch path."""
+
+    def test_headless_launch_flags_on_win32(self):
+        with mock.patch.object(pb.sys, "platform", "win32"):
+            self.assertEqual(pb._headless_launch_flags(), [WIN_DISABLE_FLAG])
+        serve = _load_standalone_serve_py()
+        with mock.patch.object(serve.sys, "platform", "win32"):
+            self.assertEqual(serve._headless_launch_flags(), [WIN_DISABLE_FLAG])
+        # The standalone serve.py mirrors the exact same tuple as protobench.py.
+        self.assertEqual(tuple(pb._WIN_DISABLE_FEATURES), WIN_DISABLE_FEATURES)
+        self.assertEqual(tuple(serve._WIN_DISABLE_FEATURES), WIN_DISABLE_FEATURES)
+
+    def test_headless_launch_flags_on_darwin_is_empty(self):
+        with mock.patch.object(pb.sys, "platform", "darwin"):
+            self.assertEqual(pb._headless_launch_flags(), [])
+        serve = _load_standalone_serve_py()
+        with mock.patch.object(serve.sys, "platform", "darwin"):
+            self.assertEqual(serve._headless_launch_flags(), [])
+
+    def test_headless_launch_flags_on_linux_ci_keeps_no_sandbox_only(self):
+        # Root and the no-sandbox opt-in env vars must not leak in from the host.
+        clean_env = {"CI": "1"}
+        with mock.patch.object(pb.sys, "platform", "linux"), \
+                mock.patch.dict(os.environ, clean_env, clear=True), \
+                mock.patch.object(pb.os, "geteuid", create=True, return_value=1000):
+            flags = pb._headless_launch_flags()
+        self.assertEqual(flags, ["--no-sandbox"])
+        self.assertFalse(any("--disable-features" in f for f in flags),
+                         f"Linux CI must not get the Windows disable-features flag: {flags}")
+        serve = _load_standalone_serve_py()
+        # Separate block: pb.sys and serve.sys are the same shared module, so
+        # the platform patches must never be nested across the two modules.
+        with mock.patch.object(serve.sys, "platform", "linux"), \
+                mock.patch.dict(os.environ, clean_env, clear=True), \
+                mock.patch.object(serve.os, "geteuid", create=True, return_value=1000):
+            serve_flags = serve._headless_launch_flags()
+        self.assertEqual(serve_flags, ["--no-sandbox"])
+        self.assertFalse(any("--disable-features" in f for f in serve_flags),
+                         f"Linux CI must not get the Windows disable-features flag: {serve_flags}")
+
+    def test_merge_disable_features_preserves_existing(self):
+        for mod in (pb, _load_standalone_serve_py()):
+            existing = "--disable-features=Foo,AutofillAmbientAutofill"
+            flags = ["--headless=new", existing, "--no-first-run"]
+            merged = mod._merge_disable_features(flags, WIN_DISABLE_FEATURES)
+            # One flag only — never overwritten with a second conflicting switch.
+            disable = [f for f in merged if f.startswith("--disable-features=")]
+            self.assertEqual(len(disable), 1, disable)
+            self.assertEqual(
+                disable[0],
+                "--disable-features=Foo,AutofillAmbientAutofill,AutofillAiWalletPrivatePasses",
+                f"{mod.__name__}: existing features must survive and new ones append",
+            )
+            self.assertIn("--headless=new", merged)
+            self.assertIn("--no-first-run", merged)
+            self.assertEqual(len(merged), len(flags), "merge must update in place, not append")
+            # Original list untouched (pure helper).
+            self.assertEqual(flags, ["--headless=new", existing, "--no-first-run"])
+            # No existing flag -> appended once.
+            self.assertEqual(
+                mod._merge_disable_features(["--headless=new"], WIN_DISABLE_FEATURES),
+                ["--headless=new", WIN_DISABLE_FLAG],
+            )
+            # Already present -> fully de-duplicated, stable order.
+            self.assertEqual(
+                mod._merge_disable_features([WIN_DISABLE_FLAG], WIN_DISABLE_FEATURES),
+                [WIN_DISABLE_FLAG],
+            )
+
+    def _assert_windows_disable_flag(self, cmd):
+        text = _flags_text(cmd)
+        self.assertIn(WIN_DISABLE_FLAG, text, f"Windows launch missing {WIN_DISABLE_FLAG}: {cmd}")
+        self.assertEqual(text.count("--disable-features="), 1,
+                         f"Windows launch must not pass two --disable-features switches: {cmd}")
+
+    def test_protobench_launch_paths_include_windows_disable_features(self):
+        profiles_before = set(Path(tempfile.gettempdir()).glob("protobench-fb-*"))
+        with mock.patch.object(pb.sys, "platform", "win32"), \
+                mock.patch.object(pb.subprocess, "Popen", side_effect=lambda *a, **k: _FakeCDPProc()) as popen, \
+                mock.patch.object(pb, "_kill_process_tree", lambda proc: None):
+            # 1) _launch_headless_browser (used by _ScreenshotRunner)
+            proc, port = pb._launch_headless_browser("chrome.exe", Path(tempfile.gettempdir()))
+            browser_cmd_1 = popen.call_args.args[0]
+            self.assertEqual(port, 19222)
+            self._assert_windows_disable_flag(browser_cmd_1)
+            pb._terminate_browser(proc)
+            # 2) _launch_browser_for_api
+            proc, port = pb._launch_browser_for_api("chrome.exe", Path(tempfile.gettempdir()))
+            browser_cmd_2 = popen.call_args.args[0]
+            self.assertEqual(port, 19222)
+            self._assert_windows_disable_flag(browser_cmd_2)
+            pb._terminate_browser(proc)
+        # 3) _fallback_screenshot
+        tmp = Path(tempfile.mkdtemp(prefix="pb-cli-fb-"))
+        self.addCleanup(lambda: shutil.rmtree(tmp, ignore_errors=True))
+        png = tmp / "fb.png"
+        with mock.patch.object(pb.sys, "platform", "win32"), \
+                mock.patch.object(pb.subprocess, "Popen",
+                                  side_effect=lambda *a, **k: _FakeFallbackProc(png)) as popen, \
+                mock.patch.object(pb, "_kill_process_tree", lambda proc: None):
+            ok, err = pb._fallback_screenshot("chrome.exe", "http://127.0.0.1:1/", png, 640, 480, 5.0)
+            browser_cmd_3 = popen.call_args.args[0]
+        self.assertTrue(ok, err)
+        self._assert_windows_disable_flag(browser_cmd_3)
+        profiles_after = set(Path(tempfile.gettempdir()).glob("protobench-fb-*"))
+        self.assertEqual(profiles_before, profiles_after, "fallback test leaked a temp profile")
+
+    def test_serve_launch_path_includes_windows_disable_features(self):
+        serve = _load_standalone_serve_py()
+        fake = _FakeCDPProc()
+        with mock.patch.object(serve.sys, "platform", "win32"), \
+                mock.patch.object(serve.subprocess, "Popen", return_value=fake) as popen, \
+                mock.patch.object(serve, "_kill_process_tree", lambda proc: None):
+            proc, port = serve._launch_browser("chrome.exe", Path(tempfile.gettempdir()))
+            serve.terminate_browser(proc)
+        self.assertEqual(port, 19222)
+        self._assert_windows_disable_flag(popen.call_args.args[0])
 
 
 # ---------------------------------------------------------------------------

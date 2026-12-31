@@ -3827,14 +3827,64 @@ def discover_browser(explicit: Optional[str] = None) -> str:
     )
 
 
-def _headless_launch_flags() -> List[str]:
-    """Extra Chromium flags needed when running headless on Linux CI.
+# Chromium features disabled on Windows. On a fresh Windows profile Chromium
+# probes the Windows credential provider with a blank password (LogonUser),
+# which logs Security Event 4625 (failed logon) and, on hosts with an account
+# lockout threshold, can lock the signed-in account (Event 4740). Upstream:
+# Chromium #541310282 / #562403601. Both features are optional autofill UX and
+# irrelevant to headless screenshots, so they are turned off on win32 only.
+_WIN_DISABLE_FEATURES = ("AutofillAiWalletPrivatePasses", "AutofillAmbientAutofill")
 
-    GitHub Actions runners and Docker containers run as root (``geteuid()==0``)
-    or with user namespaces disabled, where Chromium's SUID/namespace sandbox
-    aborts before printing the DevTools banner. Add ``--no-sandbox`` there
-    (and whenever ``PROTOBENCH_NO_SANDBOX`` is set); never on Windows/macOS.
+
+def _merge_disable_features(flags: List[str], features: Sequence[str]) -> List[str]:
+    """Merge ``features`` into an existing ``--disable-features=...`` flag.
+
+    Chromium honours only the last ``--disable-features`` switch on the
+    command line, so appending a second one would silently drop every feature
+    the caller already disabled. Instead this merges and de-duplicates into
+    the existing flag (preserving its order and original spelling), or appends
+    a new ``--disable-features=<csv>`` flag when none is present.
     """
+    wanted: List[str] = []
+    for feat in features:
+        name = str(feat).strip()
+        if name and name not in wanted:
+            wanted.append(name)
+    if not wanted:
+        return list(flags)
+    merged = list(flags)
+    prefix = "--disable-features="
+    index: Optional[int] = None
+    for i, flag in enumerate(merged):
+        if flag.startswith(prefix):
+            index = i
+    if index is None:
+        merged.append(prefix + ",".join(wanted))
+        return merged
+    existing = [tok.strip() for tok in merged[index][len(prefix):].split(",") if tok.strip()]
+    for name in wanted:
+        if name not in existing:
+            existing.append(name)
+    merged[index] = prefix + ",".join(existing)
+    return merged
+
+
+def _headless_launch_flags() -> List[str]:
+    """Extra Chromium flags for headless launches (Linux CI and Windows).
+
+    Linux CI: GitHub Actions runners and Docker containers run as root
+    (``geteuid()==0``) or with user namespaces disabled, where Chromium's
+    SUID/namespace sandbox aborts before printing the DevTools banner. Add
+    ``--no-sandbox`` there (and whenever ``PROTOBENCH_NO_SANDBOX`` is set).
+
+    Windows: fresh-profile launches can make Chromium probe a credential
+    provider with a blank password (LogonUser), producing Security Event 4625
+    and risking account lockout (Event 4740) on hosts with a lockout threshold;
+    see Chromium #541310282 / #562403601. Disable the two autofill features
+    responsible via ``--disable-features`` (merged, never overwriting any
+    existing value). macOS gets no extra flags.
+    """
+    flags: List[str] = []
     if sys.platform.startswith("linux"):
         is_root = False
         try:
@@ -3842,8 +3892,10 @@ def _headless_launch_flags() -> List[str]:
         except (AttributeError, OSError):
             is_root = False
         if is_root or os.environ.get("PROTOBENCH_NO_SANDBOX") or os.environ.get("CI"):
-            return ["--no-sandbox"]
-    return []
+            flags.append("--no-sandbox")
+    if sys.platform == "win32":
+        flags = _merge_disable_features(flags, _WIN_DISABLE_FEATURES)
+    return flags
 
 
 def _launch_headless_browser(
